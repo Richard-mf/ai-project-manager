@@ -1,0 +1,28 @@
+{
+  "name": "flowhub",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "start": "node server.ts"
+  },
+  "dependencies": {
+    "@types/nodemailer": "^8.0.2",
+    "express": "^5.1.0",
+    "lucide-react": "^0.544.0",
+    "nodemailer": "^10.6.7",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.0"
+  }
+}
