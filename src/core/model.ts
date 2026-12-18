@@ -25,6 +25,9 @@ export type Receipt = {
   sent: number;
 };
 export type State = {
+  pages: WikiPage[];
+  access?: Access;
+  chat?: boolean;
   entries: Entry[];
   rules: Rule[];
   receipts: Receipt[];
@@ -33,3 +36,18 @@ export type State = {
 export function frequency(minutes: number) {
   return minutes ? "每 " + minutes + " 分钟执行" : "即时触发";
 }
+
+export type WikiPage = {
+  project: string;
+  title: string;
+  body: string;
+  sourceId: number | null;
+  revision: number;
+  updated: number;
+};
+export type Access = {
+  name: string;
+  role: "reader" | "editor";
+  login: boolean;
+};
+export type Turn = { question: string; answer: string };

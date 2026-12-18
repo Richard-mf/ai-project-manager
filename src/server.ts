@@ -1,0 +1,100 @@
+import express from "express";
+import { openWorkspace } from "./core/workspace.ts";
+import { Invalid } from "./core/projects.ts";
+import { accessControl, privateNetworks } from "./modules/auth.ts";
+import { setupAssistant } from "./modules/ai.ts";
+
+const web = process.env.FLOW_WEB !== "0";
+const auth = accessControl(web);
+const workspace = openWorkspace();
+const assistant =
+  process.env.FLOW_PI === "1" ? setupAssistant(workspace) : null;
+const chat = !!assistant && process.env.FLOW_CHAT !== "0";
+const app = express();
+app.use(auth.handle);
+app.use(express.json({ limit: "2mb" }));
+if (web) app.use(express.static("dist"));
+app.get("/api/state", (_, res) => {
+  const data = workspace.state();
+  res.json({
+    ...data,
+    access: res.locals.access,
+    chat,
+    portfolio: {
+      ...data.portfolio,
+      ...(assistant?.state() ?? { ai: "未启用 Pi", analysis: "", reviewed: 0 }),
+    },
+  });
+});
+app.get("/api/projects", (_, res) => res.json(workspace.projects.plans()));
+app.get("/api/entries", (req, res) =>
+  res.json(
+    workspace.projects.entries().filter((e) => e.project === req.query.project),
+  ),
+);
+app.get("/api/wiki", (req, res) =>
+  res.json(workspace.knowledge.list(String(req.query.project ?? ""))),
+);
+app.post("/api/:action", async (req, res) => {
+  if (!req.is("application/json") || !req.body)
+    throw new Invalid("请提供 JSON 数据");
+  const { action } = req.params;
+  if (action === "chat" && assistant && chat) {
+    try {
+      res.json({ answer: await assistant.ask(req.body) });
+    } catch (error) {
+      if (error instanceof Invalid) throw error;
+      res.status(502).json({ message: "会话失败，请检查 Pi 配置" });
+    }
+    return;
+  }
+  if (action === "review" && assistant) {
+    assistant.review(true);
+    return void res.json({ message: assistant.state().ai });
+  }
+  res.json({ message: workspace.execute(action, req.body) });
+});
+const errors: express.ErrorRequestHandler = (error, _req, res, _next) => {
+  if (error instanceof Invalid)
+    return void res.status(400).json({ message: error.message });
+  if (error.status === 413)
+    return void res.status(413).json({ message: "文件超过 2 MB" });
+  if (error.status === 400)
+    return void res.status(400).json({ message: "请检查 JSON 格式" });
+  console.error(error);
+  res.status(500).json({ message: "操作失败，请检查输入和服务日志" });
+};
+app.use(errors);
+function tick() {
+  try {
+    workspace.tick();
+    assistant?.review();
+  } catch (error) {
+    console.error(error);
+  }
+}
+tick();
+setInterval(tick, 10000);
+function listen(host: string, port: number) {
+  const server = app
+    .listen(port, host)
+    .on("listening", () => {
+      const address = server.address();
+      if (address && typeof address !== "string")
+        console.log(`FlowHub http://${host}:${address.port}`);
+    })
+    .on("error", (error) => {
+      console.error(error.message);
+      process.exit(1);
+    });
+}
+
+listen("127.0.0.1", Number(process.env.PORT || 3000));
+if (process.env.LAN_HOST) {
+  if (!privateNetworks.check(process.env.LAN_HOST)) {
+    throw new Error("LAN_HOST 请填写本机的私有 IPv4 地址");
+  }
+  listen(process.env.LAN_HOST, Number(process.env.LAN_PORT || 30000));
+  if (auth.generatedPassword)
+    console.log("本次局域网访问口令", auth.generatedPassword);
+}

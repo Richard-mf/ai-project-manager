@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   Plus,
+  BookOpen,
   Folder,
   Search,
   Clock,
@@ -20,8 +21,8 @@ import {
   participants,
   type Plan,
   type Portfolio,
-} from "./portfolio.ts";
-import type { Entry } from "./model.ts";
+} from "../core/portfolio.ts";
+import type { Entry } from "../core/model.ts";
 import "./dashboard.css";
 
 function emptyPlan(confirmed: boolean): Plan {
@@ -49,6 +50,8 @@ type Props = {
   act: (action: string, body: unknown) => Promise<boolean | undefined>;
   openEntries: (name: string) => void;
   notice: string;
+  writable: boolean;
+  openWiki: (name: string) => void;
 };
 function PlanForm({ plan, save }: { plan: Plan; save: (p: Plan) => void }) {
   const [confirm, setConfirm] = useState(!!plan.confirmed);
@@ -203,6 +206,8 @@ export function Dashboard({
   entries,
   act,
   openEntries,
+  writable,
+  openWiki,
   notice,
 }: Props) {
   const { plans, notices, analysis, reviewed, ai } = portfolio;
@@ -233,13 +238,15 @@ export function Dashboard({
     <div className="dashboard">
       <div className="heading">
         <h1>项目总览</h1>
-        <button
-          className="primary"
-          onClick={() => show(emptyPlan(tab !== "待规划"), true)}
-        >
-          <Plus />
-          {tab === "待规划" ? "收集事项" : "新建项目"}
-        </button>
+        {writable && (
+          <button
+            className="primary"
+            onClick={() => show(emptyPlan(tab !== "待规划"), true)}
+          >
+            <Plus />
+            {tab === "待规划" ? "收集事项" : "新建项目"}
+          </button>
+        )}
       </div>
       <section>
         <div className="top">
@@ -332,7 +339,7 @@ export function Dashboard({
               规则巡检 · {ai}
               {reviewed ? " · " + new Date(reviewed).toLocaleString() : ""}
             </small>
-            {ai !== "未启用 Pi" && (
+            {writable && ai !== "未启用 Pi" && (
               <button
                 className="soft"
                 disabled={ai === "分析中"}
@@ -425,16 +432,25 @@ export function Dashboard({
                 {focus.note && <p>{focus.note}</p>}
                 {detail.advice && <p className="advice">{detail.advice}</p>}
                 <div className="pair">
-                  <button className="primary" onClick={() => setEdit(true)}>
-                    {focus.confirmed ? "更新进度与计划" : "跟进与立项"}
-                  </button>
+                  {writable && (
+                    <button className="primary" onClick={() => setEdit(true)}>
+                      {focus.confirmed ? "更新进度与计划" : "跟进与立项"}
+                    </button>
+                  )}
                   <button
                     className="soft"
                     onClick={() => openEntries(focus.name)}
                   >
-                    查看与导入动态
+                    {writable ? "查看与导入动态" : "查看动态"}
                   </button>
                 </div>
+                <button
+                  className="soft more"
+                  onClick={() => openWiki(focus.name)}
+                >
+                  <BookOpen size={18} />
+                  项目知识库
+                </button>
                 <h3>进展依据 · 近七天 {detail.recent.length} 条</h3>
                 {detail.related.slice(0, 8).map((e) => (
                   <details key={e.id}>

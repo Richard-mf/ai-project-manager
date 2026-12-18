@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { setupProjects } from "./projects.ts";
-import { day, today } from "./portfolio.ts";
+import { setupProjects } from "../src/core/projects.ts";
+import { setupGateway } from "../src/modules/gateway.ts";
+import { day, today } from "../src/core/portfolio.ts";
 
 test("启动前、启动日和周报边界只触发一次", () => {
   const db = new DatabaseSync(":memory:");
@@ -11,6 +12,7 @@ CREATE TABLE receipts(entry,person,sent);
 CREATE TABLE metadata(key TEXT PRIMARY KEY);
 INSERT INTO metadata VALUES('portfolio-demo');`);
   const service = setupProjects(db);
+  const gateway = setupGateway(db, service.plans, service.entries);
   const date = (offset: number) => today(Date.now() + offset * day);
   service.save({
     name: "测试",
@@ -37,8 +39,8 @@ INSERT INTO metadata VALUES('portfolio-demo');`);
     [13, 2, "项目启动"],
     [14, 3, "进展同步"],
   ] as const) {
-    service.schedule(date(offset));
-    service.schedule(date(offset));
+    gateway.schedule(date(offset));
+    gateway.schedule(date(offset));
     const { notices } = service.state();
     assert.equal(notices.length, total);
     if (total) assert.ok(String(notices[0].subject).includes(label));

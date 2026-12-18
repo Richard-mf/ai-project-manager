@@ -18,7 +18,7 @@ def monday(value):
 
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
-    default_database = Path(__file__).resolve().parents[1] / 'results' / 'plan.sqlite'
+    default_database = Path(__file__).resolve().parents[2] / 'results' / 'plan.sqlite'
     parser.add_argument('--db', type=Path, default=default_database)
     commands = parser.add_subparsers(dest='action', required=True)
     commands.add_parser('init')
