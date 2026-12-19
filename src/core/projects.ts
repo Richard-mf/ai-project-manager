@@ -22,6 +22,45 @@ export function setupProjects(db: DatabaseSync, demo = false) {
   const put = db.prepare(
     "INSERT INTO plans VALUES(?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data",
   );
+  const valid = (d: string) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+    Number.isFinite(Date.parse(d)) &&
+    new Date(d).toISOString().startsWith(d);
+
+  function reschedule({
+    name,
+    start,
+    end,
+    revision,
+  }: Pick<Plan, "name" | "start" | "end" | "revision">) {
+    const plan = plans().find((p) => p.name === name);
+    if (!plan?.confirmed) throw new Invalid("请先在项目总览确认立项");
+    if (plan.revision !== revision)
+      throw new Invalid("项目已更新，请重新打开排期");
+    if (
+      typeof start !== "string" ||
+      typeof end !== "string" ||
+      !valid(start) ||
+      !valid(end) ||
+      end < start
+    )
+      throw new Invalid("请检查启动日期和目标完成日");
+    if (
+      start > today() &&
+      ((plan.progress ?? 0) > 0 || plan.snapshotStatus === "已完成")
+    )
+      throw new Invalid("已有进度的项目不可移至未来启动");
+    put.run(
+      name,
+      JSON.stringify({
+        ...plan,
+        start,
+        end,
+        updated: Date.now(),
+        revision: revision + 1,
+      }),
+    );
+  }
   function save(input: Plan) {
     const string = (value: unknown, max = 120) => {
       if (typeof value !== "string" || value.length > max)
@@ -63,13 +102,10 @@ export function setupProjects(db: DatabaseSync, demo = false) {
       p.start = p.end = "";
       p.progress = 0;
     } else {
-      const valid = (d: string) =>
-        /^\d{4}-\d{2}-\d{2}$/.test(d) &&
-        Number.isFinite(Date.parse(d)) &&
-        new Date(d).toISOString().startsWith(d);
       if (!p.owner || !valid(p.start) || !valid(p.end) || p.end < p.start)
         throw new Invalid("请确认负责人及起止日期");
       if (
+        p.progress === null ||
         !Number.isInteger(p.progress) ||
         p.progress < 0 ||
         p.progress > 100 ||
@@ -151,5 +187,5 @@ export function setupProjects(db: DatabaseSync, demo = false) {
         .all(),
     };
   }
-  return { save, collect, state, plans, entries };
+  return { save, reschedule, collect, state, plans, entries };
 }

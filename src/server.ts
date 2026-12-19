@@ -1,3 +1,4 @@
+import { occurrences } from "./modules/schedule.ts";
 import express from "express";
 import { openWorkspace } from "./core/workspace.ts";
 import { Invalid } from "./core/projects.ts";
@@ -7,9 +8,12 @@ import { setupAssistant } from "./modules/ai.ts";
 const web = process.env.FLOW_WEB !== "0";
 const auth = accessControl(web);
 const workspace = openWorkspace();
-const assistant =
-  process.env.FLOW_PI === "1" ? setupAssistant(workspace) : null;
-const chat = !!assistant && process.env.FLOW_CHAT !== "0";
+const reviewEnabled = process.env.FLOW_PI === "1";
+const chat =
+  process.env.FLOW_CHAT === undefined
+    ? reviewEnabled
+    : process.env.FLOW_CHAT === "1";
+const assistant = reviewEnabled || chat ? setupAssistant(workspace) : null;
 const app = express();
 app.use(auth.handle);
 app.use(express.json({ limit: "2mb" }));
@@ -19,10 +23,12 @@ app.get("/api/state", (_, res) => {
   res.json({
     ...data,
     access: res.locals.access,
-    chat,
+    chat: chat && res.locals.access.role === "editor",
     portfolio: {
       ...data.portfolio,
-      ...(assistant?.state() ?? { ai: "未启用 Pi", analysis: "", reviewed: 0 }),
+      ...(reviewEnabled && assistant
+        ? assistant.state()
+        : { ai: "未启用 Pi", analysis: "", reviewed: 0 }),
     },
   });
 });
@@ -39,16 +45,19 @@ app.post("/api/:action", async (req, res) => {
   if (!req.is("application/json") || !req.body)
     throw new Invalid("请提供 JSON 数据");
   const { action } = req.params;
-  if (action === "chat" && assistant && chat) {
+  if (action === "cron-preview")
+    return void res.json({ times: occurrences(req.body.cron, Date.now(), 3) });
+  if ((action === "chat" || action === "cron-draft") && assistant && chat) {
     try {
-      res.json({ answer: await assistant.ask(req.body) });
+      if (action === "cron-draft") res.json(await assistant.guide(req.body));
+      else res.json({ answer: await assistant.ask(req.body) });
     } catch (error) {
       if (error instanceof Invalid) throw error;
       res.status(502).json({ message: "会话失败，请检查 Pi 配置" });
     }
     return;
   }
-  if (action === "review" && assistant) {
+  if (action === "review" && reviewEnabled && assistant) {
     assistant.review(true);
     return void res.json({ message: assistant.state().ai });
   }
@@ -68,7 +77,7 @@ app.use(errors);
 function tick() {
   try {
     workspace.tick();
-    assistant?.review();
+    if (reviewEnabled) assistant?.review();
   } catch (error) {
     console.error(error);
   }

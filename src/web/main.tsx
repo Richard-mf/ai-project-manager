@@ -18,6 +18,7 @@ import {
 import {
   sources,
   frequency,
+  beijing,
   type Entry,
   type State,
   type Rule,
@@ -27,9 +28,11 @@ import "./style.css";
 
 import { Dashboard } from "./Dashboard";
 import { Knowledge } from "./Knowledge";
+import { Gantt } from "./Gantt";
 import { Chat } from "./Chat";
 import {
   LayoutDashboard,
+  ChartGantt,
   Activity,
   Network,
   BookOpen,
@@ -37,6 +40,7 @@ import {
 } from "lucide-react";
 const pages = [
   ["项目总览", LayoutDashboard],
+  ["甘特图", ChartGantt],
   ["知识库", BookOpen],
   ["动态", Activity],
   ["工作流", Network],
@@ -121,7 +125,14 @@ function RuleRow({
       </span>
       <div className="grow">
         <b>{rule.name}</b>
-        <small>{frequency(rule.minutes)}</small>
+        <small>
+          {rule.cron ? rule.cron + " · 北京时间" : frequency(rule.minutes)}
+        </small>
+        {!!rule.cron && (
+          <small>
+            {rule.enabled ? "下次 " + beijing(rule.next) : "已暂停"}
+          </small>
+        )}
         {full && (
           <small>
             {rule.project || "全部项目"} · {rule.source} → {rule.people}
@@ -350,6 +361,7 @@ function App() {
   const { entries, rules, receipts, access } = data;
   const writable = access?.role === "editor";
   const plans = data.portfolio?.plans ?? [];
+  const withChat = !!data.chat && writable;
   const people = [
     ...new Set([
       ...receipts.map((r) => r.person),
@@ -399,7 +411,7 @@ function App() {
   function navigate(next: Page) {
     setWikiDraft(null);
     setProject("");
-    setPage(next);
+    setPage(next === "工作流" && withChat ? "AI 会话" : next);
     setSource("");
     setQuery("");
   }
@@ -413,7 +425,8 @@ function App() {
           </strong>
           <div className="navigation">
             {pages.map(([label, Icon]) =>
-              label === "AI 会话" && (!data.chat || !writable) ? null : (
+              (label === "AI 会话" && !withChat) ||
+              (label === "工作流" && withChat) ? null : (
                 <button
                   className={page === label ? "current" : ""}
                   key={label}
@@ -451,7 +464,15 @@ function App() {
         </nav>
       </header>
       <main>
-        {page === "知识库" ? (
+        {page === "甘特图" ? (
+          <Gantt
+            plans={plans}
+            tasks={data.tasks ?? []}
+            act={act}
+            writable={writable}
+            notice={notice}
+          />
+        ) : page === "知识库" ? (
           <Knowledge
             initialDraft={wikiDraft}
             pages={data.pages}
@@ -465,6 +486,29 @@ function App() {
           />
         ) : page === "AI 会话" && data.chat && writable ? (
           <Chat
+            initialProject={project}
+            act={act}
+            workflows={
+              <>
+                <div className="top">
+                  <h2>工作流</h2>
+                  <button className="soft" onClick={() => setModal("create")}>
+                    <Plus size={16} />
+                    手动新建
+                  </button>
+                </div>
+                {rules.map((rule) => (
+                  <RuleRow
+                    key={rule.id}
+                    rule={rule}
+                    full
+                    writable={writable}
+                    act={act}
+                  />
+                ))}
+                {!rules.length && <p>暂无工作流。可以在会话中配置定时任务。</p>}
+              </>
+            }
             plans={plans}
             onDraft={(draft) => {
               navigate("知识库");
@@ -477,6 +521,14 @@ function App() {
             <Dashboard
               portfolio={data.portfolio}
               writable={writable}
+              openChat={
+                data.chat && writable
+                  ? (name) => {
+                      navigate("AI 会话");
+                      setProject(name);
+                    }
+                  : undefined
+              }
               openWiki={(name) => {
                 navigate("知识库");
                 setProject(name);
@@ -698,7 +750,7 @@ function App() {
                   onClick={() => {
                     setSource(modal.source);
                     setProject(modal.project);
-                    setPage("工作流");
+                    setPage(withChat ? "AI 会话" : "工作流");
                     setModal("create");
                   }}
                 >

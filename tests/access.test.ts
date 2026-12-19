@@ -23,6 +23,7 @@ test(
         FLOW_USERS: JSON.stringify(users),
         FLOW_WEB: "0",
         FLOW_PI: "0",
+        FLOW_CHAT: "0",
         FLOW_DB: ":memory:",
         SMTP_HOST: "",
         FLOW_CONTACTS: "",
@@ -39,11 +40,25 @@ test(
     assert.equal((await fetch(new URL("/api/state", url))).status, 401);
     const headers = { Authorization: "Bearer " + reader };
     assert.equal((await fetch(url, { headers })).status, 404);
-    assert.equal(
-      (await fetch(new URL("/api/plan", url), { method: "POST", headers }))
-        .status,
-      403,
-    );
+    for (const action of [
+      "plan",
+      "reschedule",
+      "cron-draft",
+      "cron-preview",
+      "create",
+      "run",
+      "toggle",
+    ]) {
+      assert.equal(
+        (
+          await fetch(new URL("/api/" + action, url), {
+            method: "POST",
+            headers,
+          })
+        ).status,
+        403,
+      );
+    }
     function client(token: string) {
       const child = spawn(process.execPath, ["src/mcp.ts"], {
         env: { ...process.env, PORT: url.port, FLOW_TOKEN: token },

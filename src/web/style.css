@@ -571,7 +571,7 @@ nav button svg {
   margin: 0 4px;
 }
 .wiki p,
-.chat div p {
+.chat .turn p {
   color: #30334e;
 }
 .chat h2 {
@@ -590,7 +590,7 @@ nav button svg {
   resize: vertical;
   width: 100%;
 }
-.chat div {
+.chat .turn {
   padding-bottom: 20px;
   border-top: 1px solid var(--line);
   padding-top: 22px;
@@ -660,5 +660,77 @@ nav button svg {
   nav .account button {
     width: auto;
     height: 32px;
+  }
+}
+@media (min-width: 851px) {
+  .wiki section:first-child {
+    position: sticky;
+    top: 16px;
+    align-self: start;
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+  }
+}
+.chat-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(380px, 1fr);
+  gap: 22px;
+  align-items: start;
+  margin-bottom: 28px;
+}
+.chat .tabs {
+  margin-top: 0;
+}
+.chat-workflows .top {
+  margin-bottom: 14px;
+}
+.chat-workflows .rule {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.chat-workflows .rule .grow {
+  min-width: 136px;
+}
+.chat-workflows .rule .icon {
+  width: 36px;
+}
+.chat-workflows .rule button.soft {
+  font-size: 14px;
+  padding: 9px;
+}
+.guide form + form,
+.guide fieldset {
+  margin-top: 12px;
+}
+.guide fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.guide .pair label,
+.guide label {
+  min-width: 0;
+}
+.guide .pair input,
+.guide label select {
+  width: 100%;
+}
+.guide .advice p {
+  margin: 10px 0;
+}
+.guide [role="alert"] {
+  color: #b83038;
+}
+@media (max-width: 980px) {
+  .chat-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  .chat .tabs button {
+    font-size: 14px;
+    gap: 5px;
   }
 }

@@ -31,7 +31,7 @@ export function setupGateway(
     const all = plans(),
       items = entries();
     for (const p of all) {
-      if (!p.confirmed) continue;
+      if (!p.confirmed || p.snapshotStatus || !p.start || !p.end) continue;
       const days = distance(p.start, date);
       const finished = p.progress === 100;
       let event = "",

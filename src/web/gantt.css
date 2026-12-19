@@ -1,0 +1,224 @@
+.gantt .heading {
+  justify-content: space-between;
+}
+.gantt .search {
+  max-width: 320px;
+}
+.g-tools,
+.g-note,
+.g-label,
+.g-dialog h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.g-tools b {
+  min-width: 100px;
+  text-align: center;
+}
+.g-tools .tabs {
+  margin: 0 0 0 auto;
+}
+.g-tools .soft {
+  padding: 8px 14px;
+}
+.g-note {
+  margin: 22px 0;
+  gap: 18px;
+  font-size: 14px;
+  color: #585d74;
+  flex-wrap: wrap;
+}
+.g-key:before,
+.g-today:before {
+  content: "";
+  display: inline-block;
+  width: 22px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 3px;
+  background: #926cff;
+}
+.g-key.ref:before,
+.g-bar.ref {
+  background: #f0ecff;
+  border: 1px dashed #8a65db;
+}
+.g-today:before {
+  width: 2px;
+  background: #df7044;
+  height: 14px;
+  vertical-align: middle;
+}
+.g-scroll {
+  max-height: 65vh;
+  overflow: auto;
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-bottom: 14px;
+}
+.g-line {
+  display: grid;
+  grid-template-columns: clamp(280px, 27vw, 420px) minmax(710px, 1fr);
+  min-width: 100%;
+  width: max(100%, calc(clamp(280px, 27vw, 420px) + 710px));
+  border-bottom: 1px solid var(--line);
+}
+.g-axis {
+  position: sticky;
+  top: 0;
+  background: #f7f8fd;
+  z-index: 3;
+}
+.g-label {
+  padding: 11px 14px;
+  min-width: 0;
+  background: white;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  border-right: 1px solid var(--line);
+  font-size: 14px;
+}
+.g-axis .g-label {
+  background: #f7f8fd;
+  font-weight: 600;
+}
+.g-label > span {
+  font-weight: 600;
+  color: var(--purple);
+}
+.g-title {
+  min-width: 0;
+  display: block;
+  flex: 1;
+  text-align: left;
+}
+.g-title strong,
+.g-title small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.g-title small {
+  font-size: 12px;
+}
+.g-fold svg {
+  width: 16px;
+}
+.g-fold:disabled {
+  visibility: hidden;
+}
+.g-span {
+  width: 100%;
+  display: block;
+}
+.g-track {
+  position: relative;
+  height: 100%;
+  min-height: 42px;
+}
+.g-track > button,
+.g-track > i,
+.g-track > em {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid #ecedf6;
+  color: #535975;
+  font-size: 13px;
+}
+.g-track > button:disabled {
+  opacity: 1;
+}
+.g-track > em {
+  border-color: #ef8157;
+  pointer-events: none;
+}
+.g-track small {
+  margin: 0;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #858aa3;
+  font-size: 12px;
+}
+.g-bar {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 20px;
+  min-width: 3px;
+  border-radius: 6px;
+  background: #cbbaff;
+  overflow: hidden;
+}
+.g-bar span {
+  display: block;
+  height: 100%;
+  background: #8256ee;
+}
+.g-bar.child {
+  background: #a6e3e1;
+  height: 12px;
+}
+.g-bar.child span {
+  background: #31a49e;
+}
+.g-child .g-label {
+  padding-left: 40px;
+  background: #fafaff;
+}
+.g-child strong {
+  font-weight: 400;
+}
+.g-line:hover,
+.g-line:hover .g-label {
+  background-color: #f7f8ff;
+}
+.g-dialog input {
+  width: 100%;
+}
+@media (max-width: 720px) {
+  .gantt .heading {
+    flex-wrap: wrap;
+  }
+  .gantt .search {
+    width: 100%;
+    max-width: none;
+  }
+  .g-note {
+    gap: 10px;
+    font-size: 12px;
+  }
+  .g-tools {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .g-tools b {
+    min-width: 66px;
+    font-size: 14px;
+  }
+  .g-tools .tabs button,
+  .g-tools .soft {
+    padding: 7px 10px;
+  }
+  .g-line {
+    grid-template-columns: 154px 690px;
+    width: 844px;
+  }
+  .g-label {
+    padding: 10px 5px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .g-label > span {
+    display: none;
+  }
+  .g-child .g-label {
+    padding-left: 14px;
+  }
+}

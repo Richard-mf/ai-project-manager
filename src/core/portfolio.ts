@@ -16,7 +16,8 @@ export type Plan = {
   priority: string;
   start: string;
   end: string;
-  progress: number;
+  progress: number | null;
+  snapshotStatus?: string;
   lead: number;
   interval: number;
   confirmed: number;
@@ -41,6 +42,8 @@ export type Portfolio = {
 };
 export function phase(p: Plan, date = today()) {
   if (!p.confirmed) return "待规划";
+  if (p.snapshotStatus === "已完成") return "已完成";
+  if (!p.start && p.snapshotStatus === "未启动") return "已规划";
   if (p.progress === 100) return "已完成";
   return p.start > date ? "已规划" : "进行中";
 }
@@ -64,11 +67,26 @@ export function assess(
   );
   const recent = related.filter((e) => distance(today(e.created), date) < 7);
   const state = phase(p, date);
+  if (p.snapshotStatus && (!p.start || !p.end || state === "已完成")) {
+    const conflict =
+      state === "已完成" && p.progress !== null && p.progress !== 100;
+    return {
+      health: p.snapshotStatus,
+      advice: conflict
+        ? "来源标为已完成，但进度为 " + p.progress + "%，请核对。"
+        : "",
+      related,
+      recent,
+    };
+  }
   const overlap = plans.find(
     (q) =>
       q.name !== p.name &&
       q.confirmed &&
-      q.progress < 100 &&
+      q.start &&
+      q.end &&
+      phase(q, date) !== "已完成" &&
+      !!p.owner &&
       q.owner === p.owner &&
       q.start <= p.end &&
       p.start <= q.end,
@@ -102,7 +120,7 @@ export function assess(
       " 动态「" +
       risk.title +
       "」含风险信号，请核实是否仍影响交付。";
-  } else if (expected - p.progress >= 15) {
+  } else if (p.progress !== null && expected - p.progress >= 15) {
     health = "进度滞后";
     advice =
       "周期已过 " +
@@ -114,7 +132,7 @@ export function assess(
     health = "缺少动态";
     advice = "近 7 天无项目动态，请补充进展与阻塞信息。";
   }
-  if (overlap && p.confirmed && p.progress < 100)
+  if (overlap && p.confirmed && state !== "已完成")
     advice +=
       " 与「" + overlap.name + "」负责人相同且排期重叠，建议先核对优先级。";
   return { health, advice, related, recent };

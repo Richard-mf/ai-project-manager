@@ -14,6 +14,7 @@ export type Rule = {
   project: string;
   source: string;
   people: string;
+  cron?: string | null;
   minutes: number;
   enabled: number;
   next: number;
@@ -24,7 +25,18 @@ export type Receipt = {
   seen: number;
   sent: number;
 };
+export type ScheduleTask = {
+  row_no: number;
+  project: string;
+  title: string;
+  owner: string;
+  status: string;
+  start: string | null;
+  deadline: string | null;
+  completed: string | null;
+};
 export type State = {
+  tasks?: ScheduleTask[];
   pages: WikiPage[];
   access?: Access;
   chat?: boolean;
@@ -51,3 +63,14 @@ export type Access = {
   login: boolean;
 };
 export type Turn = { question: string; answer: string };
+
+export const workflowSources = [...sources, "项目进度"];
+export type RuleDraft = Pick<Rule, "name" | "project" | "source" | "people"> & {
+  cron: string;
+};
+export function beijing(time: number) {
+  return new Date(time + 8 * 3600000)
+    .toISOString()
+    .slice(0, 16)
+    .replace("T", " ");
+}

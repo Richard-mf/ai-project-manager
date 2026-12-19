@@ -1,21 +1,29 @@
 import React, { useState } from "react";
-import { Send, Sparkles } from "lucide-react";
+import { CronGuide } from "./CronGuide";
+import { Send, Sparkles, CalendarClock } from "lucide-react";
 import type { Turn, WikiPage } from "../core/model.ts";
 import type { Plan } from "../core/portfolio.ts";
 
 export function Chat({
   plans,
+  initialProject,
+  act,
+  workflows,
   onDraft,
 }: {
   plans: Plan[];
+  initialProject: string;
+  workflows: React.ReactNode;
+  act: (action: string, body: unknown) => Promise<boolean | undefined>;
   onDraft: (page: WikiPage) => void;
 }) {
-  const [name, select] = useState("");
+  const [project, select] = useState(initialProject);
   const [history, update] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const project = name || plans[0]?.name;
+  const [guide, setGuide] = useState<string | null>(null);
+  const empty = !plans.length;
   return (
     <>
       <div className="heading">
@@ -23,104 +31,164 @@ export function Chat({
         <select
           disabled={pending}
           aria-label="选择项目"
-          value={project ?? ""}
+          value={project}
           onChange={(e) => {
             select(e.target.value);
+            setGuide(null);
             update([]);
             setQuestion("");
             setError("");
           }}
         >
+          <option value="">全部项目</option>
           {plans.map((p) => (
             <option key={p.name}>{p.name}</option>
           ))}
         </select>
       </div>
-      <section className="chat">
-        <h2>
-          <Sparkles size={22} /> 项目助手
-        </h2>
-        <p>
-          {project
-            ? "回答参考当前计划、最近 5 条动态和最近更新的 5 篇知识页。切换项目或离开会话将清空对话。"
-            : "请先创建项目或导入动态。"}
-        </p>
-        {history.map((turn, i) => (
-          <div key={i}>
-            <b>{turn.question}</b>
-            <p>{turn.answer}</p>
+      <div className="chat-grid">
+        <section className="chat">
+          <div className="tabs">
             <button
-              className="soft"
+              className={guide === null ? "active" : ""}
               disabled={pending}
-              onClick={() =>
-                onDraft({
-                  project,
-                  title: turn.question
-                    .replace(/[\[\]\r\n]/g, " ")
-                    .trim()
-                    .slice(0, 120),
-                  body: turn.answer,
-                  revision: 0,
-                  sourceId: null,
-                  updated: 0,
-                })
-              }
+              onClick={() => setGuide(null)}
             >
-              整理为知识页
+              <Sparkles size={16} />
+              项目问答
+            </button>
+            <button
+              className={guide !== null ? "active" : ""}
+              disabled={pending}
+              onClick={() => setGuide("")}
+            >
+              <CalendarClock size={16} />
+              配置定时任务
             </button>
           </div>
-        ))}
-        {error && <p role="alert">{error}</p>}
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (pending || !question.trim()) return;
-            setPending(true);
-            setError("");
-            try {
-              const res = await fetch("/api/chat", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  project,
-                  question,
-                  history: history.slice(-4),
-                }),
-              });
-              const result = await res.json();
-              if (!res.ok) {
-                setError(result.message);
-                return;
-              }
-              update([
-                ...history,
-                { question, answer: result.answer.slice(0, 4000) },
-              ]);
-              setQuestion("");
-            } catch {
-              setError("会话失败，请重试");
-            } finally {
-              setPending(false);
-            }
-          }}
-        >
-          <textarea
-            placeholder="询问项目风险、决策依据或下一步安排"
-            maxLength={1500}
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            required
-            disabled={!project || pending}
-          />
-          <button
-            className="primary"
-            disabled={!project || pending || !question.trim()}
-          >
-            <Send size={18} />
-            {pending ? "正在分析…" : "发送"}
-          </button>
-        </form>
-      </section>
+          {guide !== null ? (
+            <CronGuide
+              project={project}
+              projects={plans.map((p) => p.name)}
+              act={act}
+              initialQuestion={guide}
+            />
+          ) : (
+            <>
+              <h2>
+                <Sparkles size={22} /> 项目助手
+              </h2>
+              <p>
+                {empty
+                  ? "请先创建项目或导入动态。"
+                  : "每次提问都会读取最新项目数据。问题、最近 4 轮对话和相关资料将发送至配置的模型。"}
+              </p>
+              {history.map((turn, i) => (
+                <div className="turn" key={i}>
+                  <b>{turn.question}</b>
+                  <p>{turn.answer}</p>
+                  {project && (
+                    <button
+                      className="soft"
+                      disabled={pending}
+                      onClick={() =>
+                        onDraft({
+                          project,
+                          title: turn.question
+                            .replace(/[\[\]\r\n]/g, " ")
+                            .trim()
+                            .slice(0, 120),
+                          body: turn.answer,
+                          revision: 0,
+                          sourceId: null,
+                          updated: 0,
+                        })
+                      }
+                    >
+                      整理为知识页
+                    </button>
+                  )}
+                </div>
+              ))}
+              {error && <p role="alert">{error}</p>}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (pending || !question.trim()) return;
+                  if (
+                    /\bcron\b|定时任务|定时(推送|发送|分发|提醒)|每(日|天|周|月|个?工作日|星期).*(发给|推送|通知|发送|分发|提醒|汇报)/i.test(
+                      question,
+                    )
+                  ) {
+                    setGuide(question);
+                    setQuestion("");
+                    return;
+                  }
+                  setPending(true);
+                  setError("");
+                  try {
+                    const res = await fetch("/api/chat", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        project,
+                        question,
+                        history: history.slice(-4),
+                      }),
+                    });
+                    const result = await res.json();
+                    if (!res.ok) {
+                      setError(result.message);
+                      return;
+                    }
+                    update([
+                      ...history,
+                      { question, answer: result.answer.slice(0, 4000) },
+                    ]);
+                    setQuestion("");
+                  } catch {
+                    setError("会话失败，请重试");
+                  } finally {
+                    setPending(false);
+                  }
+                }}
+              >
+                <textarea
+                  aria-label="问题"
+                  placeholder={
+                    project
+                      ? "这个项目有哪些未完成的任务？"
+                      : "目前有多少个项目？各阶段分别有多少？"
+                  }
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
+                      e.preventDefault();
+                      e.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                  maxLength={1500}
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  required
+                  disabled={empty || pending}
+                />
+                <button
+                  className="primary"
+                  disabled={empty || pending || !question.trim()}
+                >
+                  <Send size={18} />
+                  {pending ? "正在分析…" : "发送"}
+                </button>
+              </form>
+            </>
+          )}
+        </section>
+        <section className="chat-workflows">{workflows}</section>
+      </div>
     </>
   );
 }

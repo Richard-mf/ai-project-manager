@@ -25,6 +25,10 @@ import {
 import type { Entry } from "../core/model.ts";
 import "./dashboard.css";
 
+function period(p: Plan) {
+  return p.start && p.end ? p.start + " 至 " + p.end : "未填写周期";
+}
+
 function emptyPlan(confirmed: boolean): Plan {
   return {
     name: "",
@@ -52,6 +56,7 @@ type Props = {
   notice: string;
   writable: boolean;
   openWiki: (name: string) => void;
+  openChat?: (name: string) => void;
 };
 function PlanForm({ plan, save }: { plan: Plan; save: (p: Plan) => void }) {
   const [confirm, setConfirm] = useState(!!plan.confirmed);
@@ -84,7 +89,8 @@ function PlanForm({ plan, save }: { plan: Plan; save: (p: Plan) => void }) {
         </label>
         <label>
           优先级
-          <select name="priority" defaultValue={plan.priority}>
+          <select name="priority" defaultValue={plan.priority || ""} required>
+            {!plan.priority && <option value="">请选择</option>}
             {["高", "中", "低"].map((s) => (
               <option key={s}>{s}</option>
             ))}
@@ -138,7 +144,9 @@ function PlanForm({ plan, save }: { plan: Plan; save: (p: Plan) => void }) {
               <input
                 type="date"
                 name="start"
-                defaultValue={plan.start || today()}
+                defaultValue={
+                  plan.snapshotStatus ? plan.start : plan.start || today()
+                }
                 required
               />
             </label>
@@ -147,7 +155,11 @@ function PlanForm({ plan, save }: { plan: Plan; save: (p: Plan) => void }) {
               <input
                 type="date"
                 name="end"
-                defaultValue={plan.end || today(Date.now() + 90 * day)}
+                defaultValue={
+                  plan.snapshotStatus
+                    ? plan.end
+                    : plan.end || today(Date.now() + 90 * day)
+                }
                 required
               />
             </label>
@@ -182,7 +194,7 @@ function PlanForm({ plan, save }: { plan: Plan; save: (p: Plan) => void }) {
               max="100"
               name="progress"
               required
-              defaultValue={plan.progress}
+              defaultValue={plan.progress ?? ""}
             />
           </label>
           <small>
@@ -208,6 +220,7 @@ export function Dashboard({
   openEntries,
   writable,
   openWiki,
+  openChat,
   notice,
 }: Props) {
   const { plans, notices, analysis, reviewed, ai } = portfolio;
@@ -231,7 +244,7 @@ export function Dashboard({
   const suggestions = assessed.filter((a) => a.advice);
   const detail = assessed.find((a) => a.p.name === focus?.name);
   const upcoming = plans
-    .filter((p) => p.confirmed && p.progress < 100)
+    .filter((p) => p.confirmed && p.start && p.end && phase(p) !== "已完成")
     .map((p) => ({ p, date: phase(p) === "已规划" ? p.start : p.end }))
     .sort((a, b) => a.date.localeCompare(b.date));
   return (
@@ -302,11 +315,17 @@ export function Dashboard({
                 </div>
               </div>
               <span>{p.owner || "待认领"}</span>
-              <span className="priority">{p.priority}</span>
-              <span>{p.confirmed ? p.start + " 至 " + p.end : p.kind}</span>
+              <span className="priority">{p.priority || "—"}</span>
+              <span>{p.confirmed ? period(p) : p.kind}</span>
               {p.confirmed ? (
                 <div className="meter">
-                  {p.progress}%<progress value={p.progress} max={100} />
+                  {p.progress === null ? (
+                    "未填报"
+                  ) : (
+                    <>
+                      {p.progress}%<progress value={p.progress} max={100} />
+                    </>
+                  )}
                 </div>
               ) : (
                 <span>{p.note || "待跟进"}</span>
@@ -336,7 +355,7 @@ export function Dashboard({
           </h2>
           <div className="ai">
             <small>
-              规则巡检 · {ai}
+              规则巡检 · {ai === "未启用 Pi" ? "自动复盘关闭" : ai}
               {reviewed ? " · " + new Date(reviewed).toLocaleString() : ""}
             </small>
             {writable && ai !== "未启用 Pi" && (
@@ -405,7 +424,7 @@ export function Dashboard({
               plan={focus}
               save={async (p) => {
                 if (await act("plan", p)) {
-                  setTab(phase(p));
+                  setTab(phase({ ...p, snapshotStatus: undefined }));
                   setQuery("");
                   setFocus(null);
                 }
@@ -416,7 +435,9 @@ export function Dashboard({
               <>
                 <h2>{focus.name}</h2>
                 <small>
-                  {phase(focus)} · {focus.priority}优先级 · {focus.kind}
+                  {phase(focus)} ·{" "}
+                  {focus.priority ? focus.priority + "优先级" : "未填优先级"} ·{" "}
+                  {focus.kind}
                 </small>
                 <p>{focus.goal}</p>
                 <b>负责人　{focus.owner || "待认领"}</b>
@@ -425,8 +446,10 @@ export function Dashboard({
                 </small>
                 {focus.confirmed && (
                   <p>
-                    {focus.start} 至 {focus.end}　确认进度 {focus.progress}% ·{" "}
-                    {detail.health}
+                    {period(focus)}　
+                    {focus.snapshotStatus ? "原表进度" : "确认进度"}{" "}
+                    {focus.progress === null ? "未填报" : focus.progress + "%"}{" "}
+                    · {detail.health}
                   </p>
                 )}
                 {focus.note && <p>{focus.note}</p>}
@@ -451,6 +474,14 @@ export function Dashboard({
                   <BookOpen size={18} />
                   项目知识库
                 </button>
+                {openChat && (
+                  <button
+                    className="soft more"
+                    onClick={() => openChat(focus.name)}
+                  >
+                    <Sparkles size={18} />向 AI 询问此项目
+                  </button>
+                )}
                 <h3>进展依据 · 近七天 {detail.recent.length} 条</h3>
                 {detail.related.slice(0, 8).map((e) => (
                   <details key={e.id}>

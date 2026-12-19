@@ -1,10 +1,12 @@
+import { occurrences } from "../modules/schedule.ts";
+import { phase } from "./portfolio.ts";
 import { Invalid, setupProjects } from "./projects.ts";
 import { setupKnowledge } from "../modules/knowledge.ts";
 import { setupGateway } from "../modules/gateway.ts";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { sources, type Rule } from "./model.ts";
+import { sources, beijing, type Rule } from "./model.ts";
 
 export function openWorkspace(
   path = process.env.FLOW_DB || "results/flow.sqlite",
@@ -26,6 +28,13 @@ CREATE TABLE IF NOT EXISTS receipts (
 );
 CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
 `);
+  if (
+    !db
+      .prepare("PRAGMA table_info(rules)")
+      .all()
+      .some((c) => c.name === "cron")
+  )
+    db.exec("ALTER TABLE rules ADD COLUMN cron TEXT");
   function transaction<T>(work: () => T) {
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -62,7 +71,7 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
         created,
       ).changes;
   }
-  function createRule(data: Rule) {
+  function createRule(data: Rule & { confirmed?: boolean }) {
     const people = [
       ...new Set(
         field(data.people, "收件人", 500)
@@ -71,7 +80,17 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
           .filter(Boolean),
       ),
     ];
-    const minutes = Number(data.minutes);
+    const cron = data.cron == null ? null : field(data.cron, "cron", 100);
+    const minutes = cron ? 0 : Number(data.minutes);
+    const project = data.project === "" ? "" : field(data.project, "项目");
+    if (
+      cron &&
+      project &&
+      !db.prepare("SELECT 1 FROM plans WHERE name=?").get(project)
+    )
+      throw new Invalid("请选择已存在的项目");
+    if (cron && data.confirmed !== true)
+      throw new Invalid("请先预览并确认定时任务");
     if (
       !people.length ||
       !Number.isInteger(minutes) ||
@@ -80,14 +99,17 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
     )
       throw new Invalid("请检查收件人和执行间隔");
     db.prepare(
-      "INSERT INTO rules(name,project,source,people,minutes,enabled,next) VALUES(?,?,?,?,?,1,?)",
+      "INSERT INTO rules(name,project,source,people,minutes,enabled,next,cron) VALUES(?,?,?,?,?,1,?,?)",
     ).run(
       field(data.name, "名称"),
-      data.project === "" ? "" : field(data.project, "项目"),
-      sourceName(data.source),
+      project,
+      cron && data.source === "项目进度"
+        ? data.source
+        : sourceName(data.source),
       people.join(","),
       minutes,
-      Date.now() + minutes * 60000,
+      cron ? occurrences(cron)[0] : Date.now() + minutes * 60000,
+      cron,
     );
   }
   function rules() {
@@ -102,17 +124,57 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
         (manual !== undefined ? rule.id !== manual : rule.next > now)
       )
         continue;
-      for (const person of rule.people.split(",")) {
-        count += Number(
-          db
-            .prepare(
-              `INSERT OR IGNORE INTO receipts(entry,person,sent)
+      if (rule.source === "项目进度") {
+        const plans = projectService
+          .plans()
+          .filter((p) => !rule.project || p.name === rule.project);
+        for (const p of plans) {
+          const subject =
+            rule.name +
+            " · " +
+            beijing(manual === undefined ? rule.next : now) +
+            " #" +
+            rule.id;
+          const summary = [
+            p.name,
+            phase(p),
+            p.progress === null ? "进度未填报" : p.progress + "%",
+            p.owner,
+            p.end && "目标完成日 " + p.end,
+            p.note,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          db.prepare(
+            "INSERT OR IGNORE INTO entries(source,project,title,author,summary,created) VALUES('项目通知',?,?,'工作流',?,?)",
+          ).run(p.name, subject, summary, now);
+          for (const person of rule.people.split(","))
+            count += Number(
+              db
+                .prepare(
+                  "INSERT OR IGNORE INTO receipts(entry,person,sent) SELECT id,?,? FROM entries WHERE source='项目通知' AND project=? AND title=? AND author='工作流' AND summary=?",
+                )
+                .run(person, now, p.name, subject, summary).changes,
+            );
+        }
+      } else
+        for (const person of rule.people.split(",")) {
+          count += Number(
+            db
+              .prepare(
+                `INSERT OR IGNORE INTO receipts(entry,person,sent)
  SELECT id,?,? FROM entries WHERE source=? AND (?='' OR project=?)`,
-            )
-            .run(person, now, rule.source, rule.project, rule.project).changes,
+              )
+              .run(person, now, rule.source, rule.project, rule.project)
+              .changes,
+          );
+        }
+      if (rule.cron && manual === undefined)
+        db.prepare("UPDATE rules SET next=? WHERE id=?").run(
+          occurrences(rule.cron, now)[0],
+          rule.id,
         );
-      }
-      if (rule.minutes)
+      else if (rule.minutes)
         db.prepare("UPDATE rules SET next=? WHERE id=?").run(
           now + rule.minutes * 60000,
           rule.id,
@@ -182,7 +244,15 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
     projectService.plans,
     projectService.entries,
   );
+  const taskQuery = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'")
+    .get()
+    ? db.prepare(
+        "SELECT row_no,project,title,owner,status,start,deadline,completed FROM tasks ORDER BY row_no",
+      )
+    : null;
   const state = () => ({
+    tasks: taskQuery?.all() ?? [],
     portfolio: projectService.state(),
     pages: knowledge.list(),
     entries: db.prepare("SELECT * FROM entries ORDER BY id DESC").all(),
@@ -194,6 +264,10 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
   function execute(action: string, data: any) {
     return transaction(() => {
       switch (action) {
+        case "reschedule":
+          projectService.reschedule(data);
+          gateway.schedule();
+          return "项目排期已保存";
         case "plan":
           projectService.save(data);
           gateway.schedule();
@@ -216,13 +290,20 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
           createRule(data);
           dispatch();
           return "工作流已创建";
-        case "toggle":
+        case "toggle": {
+          const rule = rules().find((r) => r.id === data.id);
+          if (!rule) throw new Invalid("工作流不存在");
+          const next = rule.cron
+            ? occurrences(rule.cron)[0]
+            : Date.now() + rule.minutes * 60000;
           db.prepare(
-            "UPDATE rules SET enabled=1-enabled,next=?+minutes*60000 WHERE id=?",
-          ).run(Date.now(), data.id);
+            "UPDATE rules SET enabled=1-enabled,next=? WHERE id=?",
+          ).run(next, rule.id);
           dispatch();
           return "工作流已更新";
+        }
         case "run":
+          if (!Number.isSafeInteger(data.id)) throw new Invalid("请选择工作流");
           return "新增投递 " + dispatch(data.id) + " 份";
         case "read":
           db.prepare(
