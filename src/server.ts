@@ -1,7 +1,8 @@
 import { occurrences } from "./modules/schedule.ts";
 import express from "express";
 import { openWorkspace } from "./core/workspace.ts";
-import { Invalid } from "./core/projects.ts";
+import { Conflict, Invalid } from "./core/projects.ts";
+import type { Access } from "./core/model.ts";
 import { accessControl, privateNetworks } from "./modules/auth.ts";
 import { setupAssistant } from "./modules/ai.ts";
 
@@ -20,10 +21,12 @@ app.use(express.json({ limit: "2mb" }));
 if (web) app.use(express.static("dist"));
 app.get("/api/state", (_, res) => {
   const data = workspace.state();
+  const access: Access = res.locals.access;
   res.json({
     ...data,
-    access: res.locals.access,
-    chat: chat && res.locals.access.role === "editor",
+    access,
+    chat: chat && access.role === "editor",
+    ...(access.personalViews ? { views: workspace.views.list(access.name) } : {}),
     portfolio: {
       ...data.portfolio,
       ...(reviewEnabled && assistant
@@ -45,6 +48,12 @@ app.post("/api/:action", async (req, res) => {
   if (!req.is("application/json") || !req.body)
     throw new Invalid("请提供 JSON 数据");
   const { action } = req.params;
+  if (action === "view") {
+    const access: Access = res.locals.access;
+    if (!access.personalViews)
+      return void res.status(403).json({ message: "当前会话仅支持本浏览器视图" });
+    return void res.json({ message: workspace.views.save(access.name, req.body) });
+  }
   if (action === "cron-preview")
     return void res.json({ times: occurrences(req.body.cron, Date.now(), 3) });
   if ((action === "chat" || action === "cron-draft") && assistant && chat) {
@@ -64,6 +73,8 @@ app.post("/api/:action", async (req, res) => {
   res.json({ message: workspace.execute(action, req.body) });
 });
 const errors: express.ErrorRequestHandler = (error, _req, res, _next) => {
+  if (error instanceof Conflict)
+    return void res.status(409).json({ message: error.message });
   if (error instanceof Invalid)
     return void res.status(400).json({ message: error.message });
   if (error.status === 413)

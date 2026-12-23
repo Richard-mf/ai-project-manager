@@ -1,13 +1,6 @@
-.gantt .heading {
-  justify-content: space-between;
-}
-.gantt .search {
-  max-width: 320px;
-}
 .g-tools,
 .g-note,
-.g-label,
-.g-dialog h2 {
+.g-label {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -179,17 +172,7 @@
 .g-line:hover .g-label {
   background-color: #f7f8ff;
 }
-.g-dialog input {
-  width: 100%;
-}
 @media (max-width: 720px) {
-  .gantt .heading {
-    flex-wrap: wrap;
-  }
-  .gantt .search {
-    width: 100%;
-    max-width: none;
-  }
   .g-note {
     gap: 10px;
     font-size: 12px;

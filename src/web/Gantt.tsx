@@ -1,47 +1,28 @@
 import React, { useState } from "react";
 import {
-  CalendarDays,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  X,
-  Search,
 } from "lucide-react";
-import { today, distance, day, phase, type Plan } from "../core/portfolio.ts";
+import { today, distance, day, type Plan } from "../core/portfolio.ts";
 import type { ScheduleTask } from "../core/model.ts";
+import { scheduleSpan } from "./Dashboard";
 import "./gantt.css";
 
 type Props = {
   plans: Plan[];
   tasks: ScheduleTask[];
-  writable: boolean;
-  notice: string;
-  act: (action: string, body: unknown) => Promise<boolean | undefined>;
+  openProject: (plan: Plan) => void;
 };
 function iso(time: number) {
   return new Date(time).toISOString().slice(0, 10);
 }
-function span(tasks: ScheduleTask[]) {
-  const withDates = tasks.filter(
-    (t) => t.start && t.deadline && t.deadline >= t.start,
-  );
-  return {
-    start: withDates.map((t) => t.start!).sort()[0],
-    end: withDates
-      .map((t) => t.deadline!)
-      .sort()
-      .at(-1),
-  };
-}
 
-export function Gantt({ plans, tasks, writable, notice, act }: Props) {
+export function Gantt({ plans, tasks, openProject }: Props) {
   const now = today();
   const [anchor, setAnchor] = useState(now);
   const [monthly, zoom] = useState(false);
-  const [query, search] = useState("");
   const [expanded, expand] = useState<string[]>([]);
-  const [editing, edit] = useState<Plan | null>(null);
-  const [saving, save] = useState(false);
   const [year, month] = anchor.split("-").map(Number);
   const base = monthly ? month - 1 : 0;
   const first = iso(Date.UTC(year, base, 1));
@@ -61,24 +42,11 @@ export function Gantt({ plans, tasks, writable, notice, act }: Props) {
     if (!byProject.has(task.project)) byProject.set(task.project, []);
     byProject.get(task.project)!.push(task);
   }
-  const match = query.trim().toLowerCase();
-  const rows = plans
-    .filter((p) => p.confirmed)
-    .map((p) => {
-      const children = byProject.get(p.name) ?? [];
-      return { p, children, range: span(children) };
-    })
-    .filter(({ p, children }) =>
-      [p.name, p.owner, p.members, ...children.map((c) => c.owner)]
-        .join(" ")
-        .toLowerCase()
-        .includes(match),
-    )
-    .sort((a, b) =>
-      (a.p.start || a.range.start || "z").localeCompare(
-        b.p.start || b.range.start || "z",
-      ),
-    );
+  const planning = plans.filter((p) => !p.confirmed).length;
+  const rows = plans.filter((p) => p.confirmed).map((p) => {
+    const children = byProject.get(p.name) ?? [];
+    return { p, children, range: scheduleSpan(children) };
+  });
   const scheduled = rows.filter(({ p }) => p.start && p.end).length;
   const grid = ticks.map((t) => (
     <i key={t.start} style={{ left: pos(t.start) + "%" }} />
@@ -119,20 +87,8 @@ export function Gantt({ plans, tasks, writable, notice, act }: Props) {
       </div>
     );
   }
-  const reference = span(byProject.get(editing?.name ?? "") ?? []);
   return (
     <div className="gantt">
-      <div className="heading">
-        <h1>甘特图</h1>
-        <label className="search">
-          <Search size={18} />
-          <input
-            placeholder="搜索项目或成员"
-            value={query}
-            onChange={(e) => search(e.target.value)}
-          />
-        </label>
-      </div>
       <section>
         <div className="g-tools">
           <button aria-label="上一期" onClick={() => move(-1)}>
@@ -164,6 +120,7 @@ export function Gantt({ plans, tasks, writable, notice, act }: Props) {
             已排期 {scheduled} / {rows.length}
           </span>
           <span>未排期 {rows.length - scheduled}</span>
+          <span>待规划 {planning}</span>
           <span className="g-key">项目周期</span>
           <span className="g-key ref">子任务跨度</span>
           <span className="g-today">今天</span>
@@ -194,11 +151,12 @@ export function Gantt({ plans, tasks, writable, notice, act }: Props) {
             </div>
           </div>
           {rows.map(({ p, children, range }) => {
-            const open = expanded.includes(p.name);
+            const key = p.id ?? p.name;
+            const open = expanded.includes(key);
             const scheduled = !!(p.start && p.end);
             const { start, end } = scheduled ? p : range;
             return (
-              <React.Fragment key={p.name}>
+              <React.Fragment key={key}>
                 <div className="g-line">
                   <div className="g-label">
                     <button
@@ -209,8 +167,8 @@ export function Gantt({ plans, tasks, writable, notice, act }: Props) {
                       onClick={() =>
                         expand(
                           open
-                            ? expanded.filter((x) => x !== p.name)
-                            : [...expanded, p.name],
+                            ? expanded.filter((x) => x !== key)
+                            : [...expanded, key],
                         )
                       }
                     >
@@ -218,7 +176,7 @@ export function Gantt({ plans, tasks, writable, notice, act }: Props) {
                     </button>
                     <button
                       className="g-title"
-                      onClick={() => edit(p)}
+                      onClick={() => openProject(p)}
                       title={p.name}
                     >
                       <strong>{p.name}</strong>
@@ -231,8 +189,8 @@ export function Gantt({ plans, tasks, writable, notice, act }: Props) {
                   </div>
                   <button
                     className="g-span"
-                    aria-label={"查看排期 " + p.name}
-                    onClick={() => edit(p)}
+                    aria-label={"查看项目详情 " + p.name}
+                    onClick={() => openProject(p)}
                   >
                     {track(
                       start,
@@ -267,126 +225,8 @@ export function Gantt({ plans, tasks, writable, notice, act }: Props) {
           })}
         </div>
         {!rows.length && <p>暂无符合条件的已立项项目</p>}
-        <small>
-          {writable ? "点击项目或时间条调整日期。" : ""}
-          虚线汇总有完整日期的子任务，仅作排期参考。
-        </small>
+        <small>虚线展示未排期项目的子任务参考跨度。</small>
       </section>
-      {editing && (
-        <dialog
-          className="g-dialog"
-          ref={(node) => {
-            if (node && !node.open) node.showModal();
-          }}
-          onCancel={() => edit(null)}
-        >
-          <button
-            aria-label="关闭"
-            className="close"
-            onClick={() => edit(null)}
-          >
-            <X />
-          </button>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving || !writable) return;
-              const fields = new FormData(e.currentTarget),
-                start = String(fields.get("start"));
-              save(true);
-              try {
-                if (
-                  await act("reschedule", {
-                    name: editing.name,
-                    revision: editing.revision,
-                    start,
-                    end: fields.get("end"),
-                  })
-                ) {
-                  edit(null);
-                  setAnchor(start);
-                }
-              } finally {
-                save(false);
-              }
-            }}
-          >
-            <h2>
-              <CalendarDays size={22} /> 项目排期
-            </h2>
-            <b>{editing.name}</b>
-            <small>
-              {phase(editing)} · {editing.owner || "负责人待定"} ·{" "}
-              {editing.progress === null ? "进度未填" : editing.progress + "%"}
-            </small>
-            {reference.start && reference.end && (
-              <>
-                <small>
-                  子任务跨度　{reference.start} 至 {reference.end}
-                </small>
-                {writable && (
-                  <button
-                    className="soft"
-                    type="button"
-                    disabled={saving}
-                    onClick={() =>
-                      edit({
-                        ...editing,
-                        start: reference.start,
-                        end: reference.end!,
-                      })
-                    }
-                  >
-                    采用子任务日期
-                  </button>
-                )}
-              </>
-            )}
-            <label>
-              启动日期
-              <input
-                name="start"
-                type="date"
-                required
-                readOnly={!writable || saving}
-                value={editing.start}
-                onChange={(e) => edit({ ...editing, start: e.target.value })}
-              />
-            </label>
-            <label>
-              目标完成日
-              <input
-                name="end"
-                type="date"
-                required
-                readOnly={!writable || saving}
-                value={editing.end}
-                onChange={(e) => edit({ ...editing, end: e.target.value })}
-              />
-            </label>
-            {reference.start &&
-              reference.end &&
-              editing.start &&
-              editing.end &&
-              (reference.start < editing.start ||
-                reference.end > editing.end) && (
-                <small>部分子任务超出当前项目周期，请核对。</small>
-              )}
-            {writable && (
-              <>
-                <small>
-                  只修改项目日期，子任务日期保持不变。
-                  {!editing.snapshotStatus && "已有的项目通知会按新日期执行。"}
-                </small>
-                <button disabled={saving} className="primary">
-                  保存排期
-                </button>
-              </>
-            )}
-            {notice && <small role="status">{notice}</small>}
-          </form>
-        </dialog>
-      )}
     </div>
   );
 }

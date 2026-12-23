@@ -88,7 +88,7 @@ export function CronGuide({ project, projects, initialQuestion, act }: Props) {
   return (
     <div className="guide">
       <p>
-        告诉 AI 时间、内容和站内收件人。点击「让 AI
+        告诉 AI 时间、内容和关联成员。点击「让 AI
         配置」会将要求和草稿发给模型，也可以直接填表。确认前不会创建任务。
       </p>
       <form
@@ -99,7 +99,7 @@ export function CronGuide({ project, projects, initialQuestion, act }: Props) {
       >
         <textarea
           aria-label="定时任务要求"
-          placeholder="例如，每周一上午 9 点把项目进度发给成员甲"
+          placeholder="例如，每周一上午 9 点为成员甲记录项目进度"
           value={question}
           maxLength={1500}
           disabled={pending}
@@ -163,7 +163,7 @@ export function CronGuide({ project, projects, initialQuestion, act }: Props) {
           </label>
           <div className="pair">
             <label>
-              投递内容
+              记录内容
               <select
                 value={draft.source}
                 onChange={(e) => change("source", e.target.value)}
@@ -176,7 +176,7 @@ export function CronGuide({ project, projects, initialQuestion, act }: Props) {
               </select>
             </label>
             <label>
-              收件人
+              关联成员
               <input
                 placeholder="姓名用逗号分隔"
                 value={draft.people}
@@ -206,13 +206,13 @@ export function CronGuide({ project, projects, initialQuestion, act }: Props) {
                 <small key={t}>{beijing(t)}</small>
               ))}
               <p>
-                {draft.project || "全部项目"} · {draft.source} → {draft.people}
+                {draft.project || "全部项目"} · {draft.source} · 关联成员 {draft.people}
               </p>
               <small>
                 {draft.source === "项目进度"
                   ? "每次按项目生成进度摘要。"
-                  : "首次包含历史动态，之后只分发未投递信息。"}
-                仅投递到站内收件箱。
+                  : "首次包含匹配的历史动态。每条动态与同一成员只记录一次。"}
+                执行结果可在动态中查看。
               </small>
             </div>
           )}

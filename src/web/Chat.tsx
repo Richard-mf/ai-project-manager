@@ -8,12 +8,12 @@ export function Chat({
   plans,
   initialProject,
   act,
-  workflows,
+  openWorkflows,
   onDraft,
 }: {
   plans: Plan[];
   initialProject: string;
-  workflows: React.ReactNode;
+  openWorkflows: () => void;
   act: (action: string, body: unknown) => Promise<boolean | undefined>;
   onDraft: (page: WikiPage) => void;
 }) {
@@ -116,7 +116,7 @@ export function Chat({
                   e.preventDefault();
                   if (pending || !question.trim()) return;
                   if (
-                    /\bcron\b|定时任务|定时(推送|发送|分发|提醒)|每(日|天|周|月|个?工作日|星期).*(发给|推送|通知|发送|分发|提醒|汇报)/i.test(
+                    /\bcron\b|定时任务|定时(推送|发送|分发|提醒|记录|生成)|每(日|天|周|月|个?工作日|星期).*(发给|推送|通知|发送|分发|提醒|汇报|记录|生成)/i.test(
                       question,
                     )
                   ) {
@@ -187,7 +187,9 @@ export function Chat({
             </>
           )}
         </section>
-        <section className="chat-workflows">{workflows}</section>
+        <section className="chat-workflows">
+          <button className="soft" onClick={openWorkflows}>查看工作流</button>
+        </section>
       </div>
     </>
   );

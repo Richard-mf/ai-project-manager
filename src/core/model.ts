@@ -40,6 +40,7 @@ export type State = {
   pages: WikiPage[];
   access?: Access;
   chat?: boolean;
+  views?: SavedView[];
   entries: Entry[];
   rules: Rule[];
   receipts: Receipt[];
@@ -61,7 +62,9 @@ export type Access = {
   name: string;
   role: "reader" | "editor";
   login: boolean;
+  personalViews?: boolean;
 };
+export type SavedView = { name: string; config: unknown };
 export type Turn = { question: string; answer: string };
 
 export const workflowSources = [...sources, "项目进度"];

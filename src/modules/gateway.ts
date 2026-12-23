@@ -5,6 +5,7 @@ import {
   day,
   distance,
   participants,
+  phase,
   today,
   type Plan,
 } from "../core/portfolio.ts";
@@ -31,19 +32,21 @@ export function setupGateway(
     const all = plans(),
       items = entries();
     for (const p of all) {
-      if (!p.confirmed || p.snapshotStatus || !p.start || !p.end) continue;
+      const stage = phase(p, date);
+      if (stage === "待规划" || p.snapshotStatus || !p.start || !p.end) continue;
       const days = distance(p.start, date);
-      const finished = p.progress === 100;
+      if (!Number.isFinite(days)) continue;
       let event = "",
         label = "";
-      if (finished) {
+      if (stage === "已完成") {
         event = "done";
         label = "项目完成";
-      } else if (days < 0) {
-        if (-days > p.lead) continue;
+      } else if (stage === "已规划") {
+        if (days >= 0 || -days > p.lead) continue;
         event = "prepare:" + p.start;
         label = "启动预告";
       } else {
+        if (days < 0) continue;
         const period = p.interval ? Math.floor(days / p.interval) : 0;
         event = period
           ? "report:" + today(Date.parse(p.start) + period * p.interval * day)
@@ -56,7 +59,7 @@ export function setupGateway(
         p.goal,
         "负责人：" + p.owner + "　优先级：" + p.priority,
         p.start + " 至 " + p.end,
-        "确认进度：" + p.progress + "%　" + health,
+        (p.progress == null ? "进度未填报" : "确认进度：" + p.progress + "%") + "　" + health,
         p.note,
         ...related
           .slice(0, 5)

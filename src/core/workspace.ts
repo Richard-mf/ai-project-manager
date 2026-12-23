@@ -1,6 +1,7 @@
 import { occurrences } from "../modules/schedule.ts";
 import { phase } from "./portfolio.ts";
 import { Invalid, setupProjects } from "./projects.ts";
+import { setupViews } from "./views.ts";
 import { setupKnowledge } from "../modules/knowledge.ts";
 import { setupGateway } from "../modules/gateway.ts";
 import { DatabaseSync } from "node:sqlite";
@@ -74,7 +75,7 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
   function createRule(data: Rule & { confirmed?: boolean }) {
     const people = [
       ...new Set(
-        field(data.people, "收件人", 500)
+        field(data.people, "关联成员", 500)
           .split(/[,，、]/)
           .map((v) => v.trim())
           .filter(Boolean),
@@ -97,7 +98,7 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
       minutes < 0 ||
       minutes > 1440
     )
-      throw new Invalid("请检查收件人和执行间隔");
+      throw new Invalid("请检查关联成员和执行间隔");
     db.prepare(
       "INSERT INTO rules(name,project,source,people,minutes,enabled,next,cron) VALUES(?,?,?,?,?,1,?,?)",
     ).run(
@@ -239,6 +240,7 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
   const projectService = transaction(() => setupProjects(db, demo));
 
   const knowledge = setupKnowledge(db);
+  const views = setupViews(db);
   const gateway = setupGateway(
     db,
     projectService.plans,
@@ -264,6 +266,9 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
   function execute(action: string, data: any) {
     return transaction(() => {
       switch (action) {
+        case "inline":
+          if (projectService.editInline(data)) gateway.schedule();
+          return "项目已保存";
         case "reschedule":
           projectService.reschedule(data);
           gateway.schedule();
@@ -304,12 +309,7 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
         }
         case "run":
           if (!Number.isSafeInteger(data.id)) throw new Invalid("请选择工作流");
-          return "新增投递 " + dispatch(data.id) + " 份";
-        case "read":
-          db.prepare(
-            "UPDATE receipts SET seen=1 WHERE person=? AND entry=?",
-          ).run(data.person, data.id);
-          return "";
+          return "新增分发记录 " + dispatch(data.id) + " 条";
         default:
           throw new Invalid("未知操作");
       }
@@ -322,5 +322,5 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
     });
     gateway.deliver().catch(console.error);
   }
-  return { db, state, execute, tick, projects: projectService, knowledge };
+  return { db, state, execute, tick, projects: projectService, knowledge, views };
 }

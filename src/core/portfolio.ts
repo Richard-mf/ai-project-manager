@@ -1,5 +1,9 @@
 import type { Entry } from "./model.ts";
-export const phases = ["进行中", "已规划", "待规划", "已完成"];
+export const phases = ["进行中", "已规划", "待规划", "已完成"] as const;
+export type Phase = (typeof phases)[number];
+export function isPhase(value: unknown): value is Phase {
+  return phases.some((phase) => phase === value);
+}
 export const day = 86400000;
 export function today(time = Date.now()) {
   return new Date(time + 8 * 3600000).toISOString().slice(0, 10);
@@ -8,6 +12,7 @@ export function distance(start: string, end: string) {
   return (Date.parse(end) - Date.parse(start)) / day;
 }
 export type Plan = {
+  id?: string;
   name: string;
   kind: string;
   goal: string;
@@ -18,6 +23,7 @@ export type Plan = {
   end: string;
   progress: number | null;
   snapshotStatus?: string;
+  phaseOverride?: Phase;
   lead: number;
   interval: number;
   confirmed: number;
@@ -40,18 +46,18 @@ export type Portfolio = {
   reviewed: number;
   ai: string;
 };
-export function phase(p: Plan, date = today()) {
+export function phase(p: Plan, date = today()): Phase {
+  if (p.phaseOverride) return p.phaseOverride;
   if (!p.confirmed) return "待规划";
-  if (p.snapshotStatus === "已完成") return "已完成";
+  if (p.progress === 100 || p.snapshotStatus === "已完成") return "已完成";
   if (!p.start && p.snapshotStatus === "未启动") return "已规划";
-  if (p.progress === 100) return "已完成";
   return p.start > date ? "已规划" : "进行中";
 }
 export function participants(p: Plan) {
   return [
     ...new Set(
-      [p.owner, ...p.members.split(/[,，、]/)]
-        .map((s) => s.trim())
+      [p.owner, ...(p.members ?? "").split(/[,，、]/)]
+        .map((s) => s?.trim())
         .filter(Boolean),
     ),
   ];
@@ -67,9 +73,9 @@ export function assess(
   );
   const recent = related.filter((e) => distance(today(e.created), date) < 7);
   const state = phase(p, date);
-  if (p.snapshotStatus && (!p.start || !p.end || state === "已完成")) {
+  if (p.snapshotStatus && !p.phaseOverride && (!p.start || !p.end || state === "已完成")) {
     const conflict =
-      state === "已完成" && p.progress !== null && p.progress !== 100;
+      p.snapshotStatus === "已完成" && p.progress !== null && p.progress !== 100;
     return {
       health: p.snapshotStatus,
       advice: conflict
@@ -82,10 +88,9 @@ export function assess(
   const overlap = plans.find(
     (q) =>
       q.name !== p.name &&
-      q.confirmed &&
       q.start &&
       q.end &&
-      phase(q, date) !== "已完成" &&
+      (phase(q, date) === "进行中" || phase(q, date) === "已规划") &&
       !!p.owner &&
       q.owner === p.owner &&
       q.start <= p.end &&
@@ -107,9 +112,11 @@ export function assess(
   } else if (state === "已完成") health = "已完成";
   else if (state === "已规划") {
     health = "待启动";
-    advice =
-      "距启动 " + distance(date, p.start) + " 天，请确认人员与前置条件。";
-  } else if (date > p.end) {
+    const untilStart = distance(date, p.start);
+    advice = untilStart >= 0
+      ? "距启动 " + untilStart + " 天，请确认人员与前置条件。"
+      : "请核对启动日期和前置条件。";
+  } else if (p.end && date > p.end) {
     health = "已逾期";
     advice =
       "已超期 " + distance(p.end, date) + " 天，请重新评估剩余范围和交付日期。";
@@ -120,6 +127,9 @@ export function assess(
       " 动态「" +
       risk.title +
       "」含风险信号，请核实是否仍影响交付。";
+  } else if (!p.start || !p.end) {
+    health = "未排期";
+    advice = "请补齐项目起止日期。";
   } else if (p.progress !== null && expected - p.progress >= 15) {
     health = "进度滞后";
     advice =

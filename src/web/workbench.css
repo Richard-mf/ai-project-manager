@@ -1,0 +1,291 @@
+.app-layout {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+.app-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  border: 0;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+}
+.app-sidebar nav {
+  width: 100%;
+  height: 100%;
+  min-height: max-content;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 16px;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 20px 12px;
+}
+.app-sidebar nav strong {
+  min-height: 50px;
+  gap: 8px;
+  padding: 0 8px;
+  border: none;
+  flex: 0 0 auto;
+  font-size: 23px;
+}
+.app-sidebar nav strong svg {
+  width: 27px;
+  height: 27px;
+}
+.app-sidebar .navigation {
+  display: grid;
+  width: auto;
+  height: auto;
+  gap: 4px;
+  align-content: start;
+  justify-content: stretch;
+  order: 0;
+}
+.app-sidebar nav .navigation button {
+  min-height: 41px;
+  height: auto;
+  padding: 9px 10px;
+  border-radius: 8px;
+  justify-content: flex-start;
+  gap: 9px;
+  font-size: 14px;
+}
+.app-sidebar nav .navigation button svg {
+  display: block;
+  width: 18px;
+  flex: none;
+}
+.app-sidebar .current {
+  background: #eee9ff;
+}
+.app-sidebar .current::after {
+  content: none;
+}
+.app-sidebar nav .account {
+  margin: auto 0 0;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  flex: 0 0 auto;
+  max-width: none;
+  justify-content: space-between;
+}
+.app-sidebar .account button {
+  font-size: 13px;
+}
+.app-main {
+  width: 100%;
+  min-width: 0;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 0 clamp(16px, 2.5vw, 38px) 30px;
+}
+.workbench-heading {
+  margin: 28px 0 20px;
+}
+.workbench-heading h1 {
+  font-size: clamp(22px, 2.6vw, 34px);
+  letter-spacing: -0.02em;
+}
+.workbench-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.workbench .primary,
+.workbench .soft {
+  font-size: 14px;
+  padding: 8px 12px;
+}
+.workbench-panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 14px;
+  padding: 12px 16px 16px;
+}
+.workbench-content {
+  min-width: 0;
+}
+.workbench .gantt section {
+  padding: 14px 0 0;
+  border: 0;
+}
+.workbench-bar,
+.workbench-modes,
+.workbench-counts,
+.workbench-review {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.workbench-bar {
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.workbench-modes {
+  gap: 2px;
+  background: #f1f0fa;
+  border-radius: 8px;
+  padding: 3px;
+}
+.workbench-modes button {
+  border-radius: 6px;
+  padding: 7px 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.workbench-modes button[aria-pressed="true"] {
+  background: white;
+  color: #5d28c7;
+  box-shadow: 0 1px 4px #2b205316;
+  font-weight: 600;
+}
+.workbench-counts {
+  color: #515572;
+  gap: 6px 14px;
+  font-size: 13px;
+}
+.workbench-counts b {
+  color: #25233b;
+  font-variant-numeric: tabular-nums;
+}
+.workbench-message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #f5efff;
+  color: #4c258f;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  font-size: 14px;
+}
+.workbench-message svg {
+  flex: none;
+}
+.workbench-message button {
+  margin-left: auto;
+}
+.workbench-insights {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 18px 0;
+  align-items: start;
+}
+.workbench-insights section {
+  padding: 16px;
+  border-color: var(--line);
+  border-radius: 14px;
+}
+.workbench-insights h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+}
+.workbench-insights h2 svg {
+  flex: none;
+  color: var(--purple);
+}
+.workbench-insights p {
+  font-size: 14px;
+  margin: 10px 0;
+}
+.workbench-review {
+  justify-content: space-between;
+}
+.workbench-reminders {
+  overflow: auto;
+  max-height: 280px;
+  margin-top: 10px;
+}
+.workbench-reminders button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+  padding: 8px 4px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.workbench-reminders button strong {
+  font-size: 14px;
+}
+.workbench-reminders time {
+  white-space: nowrap;
+}
+.workbench-reminders button small {
+  margin: 4px 0 0;
+}
+@media (max-width: 900px) {
+  .app-layout {
+    grid-template-columns: 144px minmax(0, 1fr);
+  }
+  .app-sidebar nav {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 680px) {
+  .app-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app-sidebar {
+    height: auto;
+    position: static;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .app-sidebar nav {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px 8px;
+  }
+  .app-sidebar nav strong {
+    min-height: 36px;
+  }
+  .app-sidebar .navigation {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    gap: 2px;
+  }
+  .app-sidebar nav .navigation button {
+    min-height: 34px;
+    font-size: 13px;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .app-sidebar nav .navigation button svg {
+    width: 15px;
+  }
+  .app-sidebar nav .account {
+    margin: 0;
+    border: 0;
+    padding: 0;
+    justify-self: end;
+  }
+  .app-main {
+    padding-inline: 10px;
+  }
+  .workbench-heading {
+    margin: 18px 0 14px;
+  }
+  .workbench-panel {
+    padding: 9px;
+  }
+  .workbench-insights {
+    grid-template-columns: 1fr;
+  }
+}

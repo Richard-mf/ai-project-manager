@@ -1,35 +1,10 @@
-import React, { useState } from "react";
-import {
-  Plus,
-  BookOpen,
-  Folder,
-  Search,
-  Clock,
-  Sparkles,
-  ChevronRight,
-  X,
-  Calendar,
-  Activity,
-  Inbox,
-} from "lucide-react";
-import {
-  assess,
-  phase,
-  phases,
-  day,
-  today,
-  participants,
-  type Plan,
-  type Portfolio,
-} from "../core/portfolio.ts";
-import type { Entry } from "../core/model.ts";
+import React, { useState, type FormEvent } from "react";
+import { Activity, ArrowLeft, BookOpen, CalendarDays, Sparkles, X } from "lucide-react";
+import { assess, phase, day, today, participants, type Plan, type Notice } from "../core/portfolio.ts";
+import { beijing, type Entry, type ScheduleTask } from "../core/model.ts";
 import "./dashboard.css";
 
-function period(p: Plan) {
-  return p.start && p.end ? p.start + " 至 " + p.end : "未填写周期";
-}
-
-function emptyPlan(confirmed: boolean): Plan {
+export function emptyPlan(confirmed: boolean): Plan {
   return {
     name: "",
     goal: "",
@@ -48,18 +23,11 @@ function emptyPlan(confirmed: boolean): Plan {
     updated: 0,
   };
 }
-type Props = {
-  portfolio: Portfolio;
-  entries: Entry[];
-  act: (action: string, body: unknown) => Promise<boolean | undefined>;
-  openEntries: (name: string) => void;
-  notice: string;
-  writable: boolean;
-  openWiki: (name: string) => void;
-  openChat?: (name: string) => void;
-};
-function PlanForm({ plan, save }: { plan: Plan; save: (p: Plan) => void }) {
+function PlanForm({ plan, save, saving }: { plan: Plan; save: (p: Plan) => void; saving: boolean }) {
   const [confirm, setConfirm] = useState(!!plan.confirmed);
+  const creating = plan.revision === 0;
+  const confirming = confirm && !plan.confirmed;
+  const requiresFields = creating || confirming;
   return (
     <form
       onSubmit={(e) => {
@@ -69,19 +37,22 @@ function PlanForm({ plan, save }: { plan: Plan; save: (p: Plan) => void }) {
           ...plan,
           ...fields,
           confirmed: Number(confirm),
-          progress: Number(fields.progress || 0),
+          progress: fields.progress ? Number(fields.progress) : plan.confirmed && !creating ? null : 0,
           interval: Number(fields.interval ?? plan.interval),
           lead: Number(fields.lead ?? plan.lead),
         });
       }}
     >
-      <h2>
-        {plan.revision ? plan.name : confirm ? "新建项目" : "收集待规划事项"}
-      </h2>
+      {plan.revision ? (
+        <h3>{plan.confirmed ? "更新进度与计划" : "跟进与立项"}</h3>
+      ) : (
+        <h2>{confirm ? "新建项目" : "收集待规划事项"}</h2>
+      )}
       <div className="pair">
         <label>
           类型
-          <select name="kind" defaultValue={plan.kind}>
+          <select name="kind" defaultValue={plan.kind || ""} required={requiresFields}>
+            {!plan.kind && <option value="">未填类型</option>}
             {["项目", "需求", "缺陷"].map((s) => (
               <option key={s}>{s}</option>
             ))}
@@ -89,8 +60,8 @@ function PlanForm({ plan, save }: { plan: Plan; save: (p: Plan) => void }) {
         </label>
         <label>
           优先级
-          <select name="priority" defaultValue={plan.priority || ""} required>
-            {!plan.priority && <option value="">请选择</option>}
+          <select name="priority" defaultValue={plan.priority || ""} required={requiresFields}>
+            {(!requiresFields || !plan.priority) && <option value="">未填优先级</option>}
             {["高", "中", "低"].map((s) => (
               <option key={s}>{s}</option>
             ))}
@@ -109,13 +80,13 @@ function PlanForm({ plan, save }: { plan: Plan; save: (p: Plan) => void }) {
           name="goal"
           defaultValue={plan.goal}
           maxLength={1500}
-          required
+          required={requiresFields}
         />
       </label>
       <div className="pair">
         <label>
           负责人
-          <input name="owner" defaultValue={plan.owner} required={confirm} />
+          <input name="owner" defaultValue={plan.owner} required={confirm && requiresFields} />
         </label>
         <label>
           参与人
@@ -145,9 +116,9 @@ function PlanForm({ plan, save }: { plan: Plan; save: (p: Plan) => void }) {
                 type="date"
                 name="start"
                 defaultValue={
-                  plan.snapshotStatus ? plan.start : plan.start || today()
+                  plan.start || (requiresFields ? today() : "")
                 }
-                required
+                required={requiresFields}
               />
             </label>
             <label>
@@ -156,11 +127,9 @@ function PlanForm({ plan, save }: { plan: Plan; save: (p: Plan) => void }) {
                 type="date"
                 name="end"
                 defaultValue={
-                  plan.snapshotStatus
-                    ? plan.end
-                    : plan.end || today(Date.now() + 90 * day)
+                  plan.end || (requiresFields ? today(Date.now() + 90 * day) : "")
                 }
-                required
+                required={requiresFields}
               />
             </label>
           </div>
@@ -193,12 +162,12 @@ function PlanForm({ plan, save }: { plan: Plan; save: (p: Plan) => void }) {
               min="0"
               max="100"
               name="progress"
-              required
+              required={requiresFields}
               defaultValue={plan.progress ?? ""}
             />
           </label>
           <small>
-            启动、进展和结项通知将投递给负责人及参与人。已配置邮箱的成员同时接收邮件。
+            系统会生成启动、进展和结项通知，关联负责人及参与人。
           </small>
         </>
       )}
@@ -206,316 +175,279 @@ function PlanForm({ plan, save }: { plan: Plan; save: (p: Plan) => void }) {
         跟进记录与下一步
         <textarea name="note" defaultValue={plan.note} maxLength={1000} />
       </label>
-      <button className="primary">
-        {confirm ? (plan.confirmed ? "保存调整" : "确认立项") : "保存到收集箱"}
+      <button className="primary" disabled={saving}>
+        {confirm ? (plan.confirmed ? "保存调整" : "确认立项") : "保存待规划事项"}
       </button>
     </form>
   );
 }
 
-export function Dashboard({
-  portfolio,
-  entries,
-  act,
-  openEntries,
-  writable,
-  openWiki,
-  openChat,
-  notice,
-}: Props) {
-  const { plans, notices, analysis, reviewed, ai } = portfolio;
-  const [tab, setTab] = useState("进行中");
-  const [query, setQuery] = useState("");
-  const [focus, setFocus] = useState<Plan | null>(null);
-  const [edit, setEdit] = useState(false);
-  function show(p: Plan, editing = false) {
-    setFocus(p);
-    setEdit(editing);
+
+type DetailProps = {
+  plan: Plan;
+  creating: boolean;
+  plans: Plan[];
+  entries: Entry[];
+  riskSignals: Entry[];
+  notices: Notice[];
+  tasks: ScheduleTask[];
+  writable: boolean;
+  notice: string;
+  close: () => void;
+  reload: () => Promise<boolean | void>;
+  save: (action: "plan" | "reschedule", input: Partial<Plan>) => Promise<boolean | undefined>;
+  openWiki: (name: string) => void;
+  openEntries: (name: string) => void;
+  openChat?: (name: string) => void;
+};
+
+export function scheduleSpan(tasks: ScheduleTask[]) {
+  const dated = tasks.filter((t) => t.start && t.deadline && t.deadline >= t.start);
+  return {
+    start: dated.map((t) => t.start!).sort()[0],
+    end: dated.map((t) => t.deadline!).sort().at(-1),
+  };
+}
+
+function ScheduleForm({
+  plan,
+  tasks,
+  saving,
+  save,
+}: {
+  plan: Plan;
+  tasks: ScheduleTask[];
+  saving: boolean;
+  save: (p: Partial<Plan>) => void;
+}) {
+  const [start, setStart] = useState(plan.start);
+  const [end, setEnd] = useState(plan.end);
+  const reference = scheduleSpan(tasks);
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    save({ id: plan.id, name: plan.name, revision: plan.revision, start, end });
   }
-  const list = plans.filter(
-    (p) =>
-      phase(p) === tab &&
-      [p.name, p.owner, p.goal, p.kind]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-  );
-  const assessed = plans.map((p) => ({ p, ...assess(p, entries, plans) }));
-  const suggestions = assessed.filter((a) => a.advice);
-  const detail = assessed.find((a) => a.p.name === focus?.name);
-  const upcoming = plans
-    .filter((p) => p.confirmed && p.start && p.end && phase(p) !== "已完成")
-    .map((p) => ({ p, date: phase(p) === "已规划" ? p.start : p.end }))
-    .sort((a, b) => a.date.localeCompare(b.date));
   return (
-    <div className="dashboard">
-      <div className="heading">
-        <h1>项目总览</h1>
-        {writable && (
+    <form onSubmit={submit}>
+      <h3>项目排期</h3>
+      {reference.start && reference.end && (
+        <div className="schedule-reference">
+          <small>子任务跨度　{reference.start} 至 {reference.end}</small>
           <button
-            className="primary"
-            onClick={() => show(emptyPlan(tab !== "待规划"), true)}
+            className="soft"
+            type="button"
+            disabled={saving}
+            onClick={() => {
+              setStart(reference.start!);
+              setEnd(reference.end!);
+            }}
           >
-            <Plus />
-            {tab === "待规划" ? "收集事项" : "新建项目"}
+            采用子任务日期
           </button>
-        )}
+        </div>
+      )}
+      <div className="pair">
+        <label>
+          启动日期
+          <input type="date" name="start" required value={start} onChange={(e) => setStart(e.target.value)} />
+        </label>
+        <label>
+          目标完成日
+          <input type="date" name="end" required min={start || undefined} value={end} onChange={(e) => setEnd(e.target.value)} />
+        </label>
       </div>
-      <section>
-        <div className="top">
-          <div className="phases">
-            {phases.map((s) => (
-              <button
-                key={s}
-                className={s === tab ? "chosen" : ""}
-                onClick={() => {
-                  setTab(s);
-                  setQuery("");
-                }}
-              >
-                {s} {plans.filter((p) => phase(p) === s).length}
-              </button>
-            ))}
-          </div>
-          <label className="search">
-            <Search size={18} />
-            <input
-              placeholder="搜索项目名称、目标或负责人"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-        </div>
-        {tab === "待规划" && (
-          <p>收集箱 · 需求和缺陷由负责人跟进，达成共识后再安排启动日期。</p>
+      {reference.start && reference.end && start && end &&
+        (reference.start < start || reference.end > end) && (
+          <small>部分子任务超出项目周期，请核对。</small>
         )}
-        <div className="projectRow labels">
-          {[
-            "项目",
-            "负责人",
-            "优先级",
-            tab === "待规划" ? "来源类型" : "项目周期",
-            tab === "待规划" ? "跟进记录" : "进度",
-            "状态",
-          ].map((t) => (
-            <span key={t}>{t}</span>
-          ))}
-        </div>
-        {list.map((p, i) => {
-          const { health } = assess(p, entries, plans);
-          return (
-            <button className="projectRow" key={p.name} onClick={() => show(p)}>
-              <div className="identity">
-                <span className={"icon s" + (i % 4)}>
-                  {p.confirmed ? <Folder /> : <Inbox />}
-                </span>
-                <div className="grow">
-                  <b>{p.name}</b>
-                  <small>{p.goal}</small>
-                </div>
-              </div>
-              <span>{p.owner || "待认领"}</span>
-              <span className="priority">{p.priority || "—"}</span>
-              <span>{p.confirmed ? period(p) : p.kind}</span>
-              {p.confirmed ? (
-                <div className="meter">
-                  {p.progress === null ? (
-                    "未填报"
-                  ) : (
-                    <>
-                      {p.progress}%<progress value={p.progress} max={100} />
-                    </>
-                  )}
-                </div>
-              ) : (
-                <span>{p.note || "待跟进"}</span>
-              )}
-              <span
-                className={
-                  ["正常", "已完成"].includes(health) ? "badge done" : "badge"
-                }
-              >
-                {health}
-              </span>
-              <ChevronRight size={18} />
+      <small>
+        只修改项目日期，子任务日期保持不变。
+        {!plan.snapshotStatus && "后续项目通知按调整后的周期生成。"}
+      </small>
+      <button className="primary" disabled={saving}>保存排期</button>
+    </form>
+  );
+}
+
+function Evidence({ entry }: { entry: Entry }) {
+  return (
+    <>
+      <p>{entry.summary}</p>
+      <small>{entry.author} · {beijing(entry.created)} 北京时间</small>
+    </>
+  );
+}
+
+export function ProjectDetail({
+  plan, creating, plans, entries, riskSignals, notices, tasks, writable,
+  notice, close, reload, save, openWiki, openEntries, openChat,
+}: DetailProps) {
+  const [editor, setEditor] = useState<{ kind: "plan" | "reschedule"; draft: Plan } | null>(
+    creating ? { kind: "plan", draft: plan } : null,
+  );
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState("");
+  const { health, advice, related, recent } = assess(plan, entries, plans);
+
+  async function submit(input: Partial<Plan>) {
+    if (!editor || saving || !writable) return;
+    setSaving(true);
+    try {
+      if (!(await save(editor.kind, input))) setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+  // Keep server validation errors visible after the shared notification times out.
+  React.useEffect(() => {
+    if (notice && failed) setFailure(notice);
+  }, [notice, failed]);
+
+  function edit(kind: "plan" | "reschedule") {
+    setFailed(false);
+    setFailure("");
+    setEditor({ kind, draft: plan });
+  }
+  return (
+    <dialog
+      className="planDialog project-detail"
+      aria-label={creating ? "新建记录" : plan.name + "详情"}
+      ref={(node) => {
+        if (node && !node.open) node.showModal();
+      }}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!saving) close();
+      }}
+    >
+      <button className="close" aria-label="关闭" disabled={saving} onClick={close}>
+        <X size={19} />
+      </button>
+      {!creating && (
+        <>
+          <h2>{plan.name}</h2>
+          <small className="detail-meta">
+            {phase(plan)} · {plan.priority ? plan.priority + "优先级" : "未填优先级"} · {plan.kind || "未填类型"}
+          </small>
+        </>
+      )}
+      {editor ? (
+        <>
+          {!creating && (
+            <button
+              className="detail-back"
+              disabled={saving}
+              onClick={() => setEditor(null)}
+            >
+              <ArrowLeft size={16} /> 返回项目详情
             </button>
-          );
-        })}
-        {!list.length && (
-          <p>
-            暂无{tab}项目{query ? "符合搜索条件" : ""}
-          </p>
-        )}
-      </section>
-      <div className="bottom">
-        <section>
-          <h2>
-            <Sparkles />
-            规划建议
-          </h2>
-          <div className="ai">
-            <small>
-              规则巡检 · {ai === "未启用 Pi" ? "自动复盘关闭" : ai}
-              {reviewed ? " · " + new Date(reviewed).toLocaleString() : ""}
-            </small>
-            {writable && ai !== "未启用 Pi" && (
-              <button
-                className="soft"
-                disabled={ai === "分析中"}
-                onClick={() => act("review", {})}
-              >
-                立即复盘
+          )}
+          {editor.kind === "plan" ? (
+            <PlanForm plan={editor.draft} save={submit} saving={saving} />
+          ) : (
+            <ScheduleForm plan={editor.draft} tasks={tasks} save={submit} saving={saving} />
+          )}
+          {failed && (
+            <div className="detail-error">
+              <p role="alert">{failure || "保存失败，请检查后重试。"}</p>
+              {!creating && (
+                <button
+                  className="soft"
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    try {
+                      if (await reload() === false) {
+                        setFailure("项目刷新失败，已保留当前表单，请重试。");
+                      } else {
+                        setEditor(null);
+                        setFailed(false);
+                      }
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                >
+                  重新加载并查看当前项目
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <p>{plan.goal || "未填写项目目标"}</p>
+          <dl className="detail-facts">
+            <div><dt>负责人</dt><dd>{plan.owner || "待认领"}</dd></div>
+            <div><dt>项目成员</dt><dd>{participants(plan).join("、") || "待确定"}</dd></div>
+            <div><dt>启动日期</dt><dd>{plan.start || "未填写"}</dd></div>
+            <div><dt>目标完成日</dt><dd>{plan.end || "未填写"}</dd></div>
+            <div>
+              <dt>确认进度</dt>
+              <dd>{plan.progress == null ? "未填报" : plan.progress + "%"}</dd>
+            </div>
+            {health !== plan.snapshotStatus && <div><dt>巡检状态</dt><dd>{health}</dd></div>}
+            {plan.snapshotStatus && <div><dt>快照来源状态</dt><dd>{plan.snapshotStatus}</dd></div>}
+          </dl>
+          {plan.note && <p>{plan.note}</p>}
+          {advice && <p className="advice">{advice}</p>}
+          <div className="detail-actions">
+            {writable && !plan.snapshotStatus && (
+              <button className="soft" onClick={() => edit("plan")}>
+                {plan.confirmed ? "更新进度与计划" : "跟进与立项"}
+              </button>
+            )}
+            {writable && !!plan.confirmed && (
+              <button className="soft" onClick={() => edit("reschedule")}>
+                <CalendarDays size={17} /> 调整排期
+              </button>
+            )}
+            <button className="soft" onClick={() => openWiki(plan.name)}>
+              <BookOpen size={17} /> 项目知识库
+            </button>
+            <button className="soft" onClick={() => openEntries(plan.name)}>
+              <Activity size={17} /> {writable ? "查看与导入动态" : "查看动态"}
+            </button>
+            {openChat && (
+              <button className="soft" onClick={() => openChat(plan.name)}>
+                <Sparkles size={17} /> 向 AI 询问此项目
               </button>
             )}
           </div>
-          {analysis && <p>{analysis}</p>}
-          {suggestions.map(({ p, advice }) => (
-            <button className="insight" key={p.name} onClick={() => show(p)}>
-              <Activity />
-              <div className="grow">
-                <b>{p.name}</b>
-                <small>{advice}</small>
-              </div>
-              <ChevronRight />
-            </button>
-          ))}
-          {!suggestions.length && <p>暂无需要调整的项目</p>}
-        </section>
-        <section>
-          <h2>
-            <Clock />
-            项目提醒
-          </h2>
-          <p>按启动日和目标完成日排序</p>
-          {upcoming.map(({ p, date }) => (
-            <button className="insight" key={p.name} onClick={() => show(p)}>
-              <Calendar />
-              <div className="grow">
-                <b>
-                  {p.name} · {phase(p) === "已规划" ? "即将启动" : "目标完成"}
-                </b>
-                <small>
-                  {p.owner} · {p.note || p.goal}
-                </small>
-              </div>
-              <time>{date}</time>
-            </button>
-          ))}
-          {!upcoming.length && <p>暂无已排期项目</p>}
-        </section>
-      </div>
-      {focus && (
-        <dialog
-          className="planDialog"
-          ref={(node) => {
-            if (node && !node.open) node.showModal();
-          }}
-          onCancel={() => setFocus(null)}
-        >
-          <button
-            className="close"
-            aria-label="关闭"
-            onClick={() => setFocus(null)}
-          >
-            <X />
-          </button>
-          {edit ? (
-            <PlanForm
-              plan={focus}
-              save={async (p) => {
-                if (await act("plan", p)) {
-                  setTab(phase({ ...p, snapshotStatus: undefined }));
-                  setQuery("");
-                  setFocus(null);
-                }
-              }}
-            />
-          ) : (
-            detail && (
-              <>
-                <h2>{focus.name}</h2>
-                <small>
-                  {phase(focus)} ·{" "}
-                  {focus.priority ? focus.priority + "优先级" : "未填优先级"} ·{" "}
-                  {focus.kind}
-                </small>
-                <p>{focus.goal}</p>
-                <b>负责人　{focus.owner || "待认领"}</b>
-                <small>
-                  项目成员　{participants(focus).join("、") || "待确定"}
-                </small>
-                {focus.confirmed && (
-                  <p>
-                    {period(focus)}　
-                    {focus.snapshotStatus ? "原表进度" : "确认进度"}{" "}
-                    {focus.progress === null ? "未填报" : focus.progress + "%"}{" "}
-                    · {detail.health}
-                  </p>
-                )}
-                {focus.note && <p>{focus.note}</p>}
-                {detail.advice && <p className="advice">{detail.advice}</p>}
-                <div className="pair">
-                  {writable && (
-                    <button className="primary" onClick={() => setEdit(true)}>
-                      {focus.confirmed ? "更新进度与计划" : "跟进与立项"}
-                    </button>
-                  )}
-                  <button
-                    className="soft"
-                    onClick={() => openEntries(focus.name)}
-                  >
-                    {writable ? "查看与导入动态" : "查看动态"}
-                  </button>
-                </div>
-                <button
-                  className="soft more"
-                  onClick={() => openWiki(focus.name)}
-                >
-                  <BookOpen size={18} />
-                  项目知识库
-                </button>
-                {openChat && (
-                  <button
-                    className="soft more"
-                    onClick={() => openChat(focus.name)}
-                  >
-                    <Sparkles size={18} />向 AI 询问此项目
-                  </button>
-                )}
-                <h3>进展依据 · 近七天 {detail.recent.length} 条</h3>
-                {detail.related.slice(0, 8).map((e) => (
-                  <details key={e.id}>
-                    <summary>
-                      {e.source} · {e.title}
-                    </summary>
-                    <p>{e.summary}</p>
-                    <small>
-                      {e.author} · {new Date(e.created).toLocaleString()}
-                    </small>
-                  </details>
-                ))}
-                {!detail.related.length && <small>尚未关联动态</small>}
-                <h3>通知与邮件记录</h3>
-                {notices
-                  .filter((n) => n.project === focus.name)
-                  .slice(0, 12)
-                  .map((n) => (
-                    <details key={n.subject + n.person}>
-                      <summary>
-                        {n.subject} · {n.person} · {n.status}
-                      </summary>
-                      <p>{n.body}</p>
-                    </details>
-                  ))}
-                {!notices.some((n) => n.project === focus.name) && (
-                  <small>暂无通知</small>
-                )}
-              </>
-            )
+          {riskSignals.length > 0 && (
+            <div className="detail-evidence">
+              <h3>近七天风险依据</h3>
+              {riskSignals.map((entry) => (
+                <details key={entry.id} open>
+                  <summary>{entry.source} · {entry.title}</summary>
+                  <Evidence entry={entry} />
+                </details>
+              ))}
+            </div>
           )}
-          {notice && <p>{notice}</p>}
-        </dialog>
+          <div className="detail-evidence">
+            <h3>项目动态 · 近七天 {recent.length} 条</h3>
+            {related.slice(0, 8).map((entry) => (
+              <details key={entry.id}>
+                <summary>{entry.source} · {entry.title}</summary>
+                <Evidence entry={entry} />
+              </details>
+            ))}
+            {!related.length && <small>尚未关联动态</small>}
+          </div>
+          <div className="detail-evidence">
+            <h3>项目通知记录</h3>
+            {notices.slice(0, 12).map((n, i) => (
+              <details key={i}>
+                <summary>{n.subject} · {n.person} · {n.status === "仅站内" ? "已记录" : n.status}</summary>
+                <p>{n.body}</p>
+              </details>
+            ))}
+            {!notices.length && <small>暂无通知</small>}
+          </div>
+        </>
       )}
-    </div>
+    </dialog>
   );
 }

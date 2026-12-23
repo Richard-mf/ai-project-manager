@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Layers,
@@ -8,7 +8,6 @@ import {
   GitBranch,
   Search,
   ChevronRight,
-  ChevronDown,
   Clock,
   CircleCheck,
   Workflow,
@@ -26,25 +25,21 @@ import {
 } from "../core/model.ts";
 import "./style.css";
 
-import { Dashboard } from "./Dashboard";
+import { Workbench } from "./Workbench";
 import { Knowledge } from "./Knowledge";
-import { Gantt } from "./Gantt";
 import { Chat } from "./Chat";
 import {
   LayoutDashboard,
-  ChartGantt,
   Activity,
   Network,
   BookOpen,
   MessagesSquare,
 } from "lucide-react";
 const pages = [
-  ["项目总览", LayoutDashboard],
-  ["甘特图", ChartGantt],
+  ["数据工作台", LayoutDashboard],
   ["知识库", BookOpen],
   ["动态", Activity],
   ["工作流", Network],
-  ["收件箱", Mail],
   ["AI 会话", MessagesSquare],
 ] as const;
 type Page = (typeof pages)[number][0];
@@ -69,6 +64,7 @@ function age(time: number) {
     ? Math.floor(minutes / 60) + " 小时前"
     : new Date(time).toLocaleDateString();
 }
+const recordStatuses = ["已记录", "待执行", "未匹配"];
 function Chart({ counts }: { counts: number[] }) {
   const total = counts.reduce((a, b) => a + b, 0);
   const split = (counts[0] * 100) / total;
@@ -95,7 +91,7 @@ function Chart({ counts }: { counts: number[] }) {
           </div>
         </div>
         <div className="legend">
-          {["已分发", "待分发", "未匹配"].map((label, i) => (
+          {recordStatuses.map((label, i) => (
             <div key={label}>
               <i style={{ background: colors[i] }} />
               {label}
@@ -135,7 +131,7 @@ function RuleRow({
         )}
         {full && (
           <small>
-            {rule.project || "全部项目"} · {rule.source} → {rule.people}
+            {rule.project || "全部项目"} · {rule.source} · 关联成员 {rule.people}
           </small>
         )}
       </div>
@@ -228,7 +224,7 @@ function Editor({
           )}
           <label>
             来源
-            <select name="source" defaultValue={source || sources[0]}>
+            <select name="source" defaultValue={sources.includes(source) ? source : sources[0]}>
               {sources.map((s) => (
                 <option key={s}>{s}</option>
               ))}
@@ -252,7 +248,7 @@ function Editor({
           {rule ? (
             <>
               <label>
-                收件人
+                关联成员
                 <input
                   name="people"
                   required
@@ -270,7 +266,7 @@ function Editor({
                 </select>
               </label>
               <small>
-                首次执行包含已有匹配信息，每位收件人只接收同一条信息一次。
+                首次执行会记录已匹配的动态。同一动态与同一成员只记录一次。
               </small>
             </>
           ) : (
@@ -302,27 +298,35 @@ function App() {
     rules: [],
     receipts: [],
   });
-  const [page, setPage] = useState<Page>("项目总览");
+  const [page, setPage] = useState<Page>("数据工作台");
   const [wikiDraft, setWikiDraft] = useState<WikiPage | null>(null);
   const [project, setProject] = useState("");
   const [source, setSource] = useState("");
   const [query, setQuery] = useState("");
-  const [selected, setPerson] = useState("");
   const [modal, setModal] = useState<Entry | "create" | "import" | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  async function load() {
+  const loadVersion = useRef(0);
+  const appliedVersion = useRef(0);
+  async function load(): Promise<boolean> {
+    const version = ++loadVersion.current;
     try {
       const response = await fetch("/api/state");
       if (response.status === 401) {
         location.reload();
-        return;
+        return false;
       }
       if (!response.ok) throw Error();
-      setData(await response.json());
-      setError("");
+      const state = await response.json();
+      if (version >= appliedVersion.current) {
+        appliedVersion.current = version;
+        setData(state);
+        setError("");
+      }
+      return true;
     } catch {
-      setError("无法连接服务，正在重试");
+      if (version === loadVersion.current) setError("无法连接服务，正在重试");
+      return false;
     }
   }
   useEffect(() => {
@@ -362,13 +366,6 @@ function App() {
   const writable = access?.role === "editor";
   const plans = data.portfolio?.plans ?? [];
   const withChat = !!data.chat && writable;
-  const people = [
-    ...new Set([
-      ...receipts.map((r) => r.person),
-      ...rules.flatMap((r) => r.people.split(",")),
-    ]),
-  ].sort((a, b) => a.localeCompare(b, "zh-CN"));
-  const person = selected || (people.includes("林晓") ? "林晓" : people[0]);
   const projects = [
     ...new Set(
       entries
@@ -381,13 +378,10 @@ function App() {
     (r) => !project || !r.project || r.project === project,
   );
   const running = visibleRules.filter((r) => r.enabled);
-  const delivered = new Set(receipts.map((r) => r.entry));
-  const inbox = new Map(
-    receipts.filter((r) => r.person === person).map((r) => [r.entry, r]),
-  );
+  const recorded = new Set(receipts.map((r) => r.entry));
   const scoped = entries.filter((e) => !project || e.project === project);
   function status(e: Entry) {
-    if (delivered.has(e.id)) return 0;
+    if (recorded.has(e.id)) return 0;
     return running.some(
       (r) => r.source === e.source && (!r.project || r.project === e.project),
     )
@@ -399,36 +393,33 @@ function App() {
   );
   const list = scoped.filter(
     (e) =>
-      (page !== "收件箱" || inbox.has(e.id)) &&
       (!source || source === e.source) &&
       [e.title, e.project, e.author, e.summary]
         .join(" ")
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
-  if (page === "收件箱")
-    list.sort((a, b) => inbox.get(b.id)!.sent - inbox.get(a.id)!.sent);
   function navigate(next: Page) {
     setWikiDraft(null);
     setProject("");
-    setPage(next === "工作流" && withChat ? "AI 会话" : next);
+    setPage(next);
     setSource("");
     setQuery("");
   }
   return (
-    <>
-      <header>
-        <nav>
+    <div className="app-layout">
+      <header className="app-sidebar">
+        <nav aria-label="主导航">
           <strong>
             <Layers />
             FlowHub
           </strong>
           <div className="navigation">
             {pages.map(([label, Icon]) =>
-              (label === "AI 会话" && !withChat) ||
-              (label === "工作流" && withChat) ? null : (
+              label === "AI 会话" && !withChat ? null : (
                 <button
                   className={page === label ? "current" : ""}
+                  aria-current={page === label ? "page" : undefined}
                   key={label}
                   onClick={() => navigate(label)}
                 >
@@ -446,33 +437,33 @@ function App() {
               <button>退出</button>
             </form>
           )}
-          {person && !access?.login && (
-            <label className="user">
-              <span>{person[0]}</span>
-              <select
-                aria-label="切换收件人"
-                value={person}
-                onChange={(e) => setPerson(e.target.value)}
-              >
-                {people.map((p) => (
-                  <option key={p}>{p}</option>
-                ))}
-              </select>
-              <ChevronDown size={16} />
-            </label>
-          )}
         </nav>
       </header>
-      <main>
-        {page === "甘特图" ? (
-          <Gantt
-            plans={plans}
-            tasks={data.tasks ?? []}
-            act={act}
-            writable={writable}
-            notice={notice}
-          />
-        ) : page === "知识库" ? (
+      <main className="app-main">
+        {data.portfolio && (
+          <div hidden={page !== "数据工作台"}>
+            <Workbench
+              data={data}
+              writable={writable}
+              notice={notice}
+              load={load}
+              act={act}
+              openWiki={(name) => {
+                navigate("知识库");
+                setProject(name);
+              }}
+              openEntries={(name) => {
+                navigate("动态");
+                setProject(name);
+              }}
+              openChat={withChat ? (name) => {
+                navigate("AI 会话");
+                setProject(name);
+              } : undefined}
+            />
+          </div>
+        )}
+        {page === "知识库" ? (
           <Knowledge
             initialDraft={wikiDraft}
             pages={data.pages}
@@ -488,27 +479,7 @@ function App() {
           <Chat
             initialProject={project}
             act={act}
-            workflows={
-              <>
-                <div className="top">
-                  <h2>工作流</h2>
-                  <button className="soft" onClick={() => setModal("create")}>
-                    <Plus size={16} />
-                    手动新建
-                  </button>
-                </div>
-                {rules.map((rule) => (
-                  <RuleRow
-                    key={rule.id}
-                    rule={rule}
-                    full
-                    writable={writable}
-                    act={act}
-                  />
-                ))}
-                {!rules.length && <p>暂无工作流。可以在会话中配置定时任务。</p>}
-              </>
-            }
+            openWorkflows={() => navigate("工作流")}
             plans={plans}
             onDraft={(draft) => {
               navigate("知识库");
@@ -516,33 +487,7 @@ function App() {
               setWikiDraft(draft);
             }}
           />
-        ) : page === "项目总览" ? (
-          data.portfolio && (
-            <Dashboard
-              portfolio={data.portfolio}
-              writable={writable}
-              openChat={
-                data.chat && writable
-                  ? (name) => {
-                      navigate("AI 会话");
-                      setProject(name);
-                    }
-                  : undefined
-              }
-              openWiki={(name) => {
-                navigate("知识库");
-                setProject(name);
-              }}
-              entries={entries}
-              act={act}
-              notice={notice}
-              openEntries={(name) => {
-                navigate("动态");
-                setProject(name);
-              }}
-            />
-          )
-        ) : (
+        ) : page === "数据工作台" || page === "AI 会话" ? null : (
           <>
             <div className="heading">
               <h1>{page}</h1>
@@ -556,18 +501,7 @@ function App() {
                   <option key={p}>{p}</option>
                 ))}
               </select>
-              {page === "收件箱" && access?.login && person && (
-                <select
-                  aria-label="切换收件人"
-                  value={person}
-                  onChange={(e) => setPerson(e.target.value)}
-                >
-                  {people.map((p) => (
-                    <option key={p}>{p}</option>
-                  ))}
-                </select>
-              )}
-              {writable && page !== "收件箱" && (
+              {writable && (
                 <button
                   className="primary"
                   onClick={() =>
@@ -602,14 +536,10 @@ function App() {
                 {!visibleRules.length && <p>暂无工作流，请新建分发规则。</p>}
               </section>
             ) : (
-              <div className={page === "动态" ? "grid" : ""}>
+              <div className="grid">
                 <section>
                   <div className="top">
-                    <h2>
-                      {page === "收件箱"
-                        ? (person || "个人") + "的收件箱"
-                        : "信息动态"}
-                    </h2>
+                    <h2>信息动态</h2>
                     <label className="search">
                       <Search size={19} />
                       <input
@@ -620,7 +550,7 @@ function App() {
                     </label>
                   </div>
                   <div className="tabs">
-                    {["", ...sources].map((s) => (
+                    {["", ...sources, "项目通知"].map((s) => (
                       <button
                         key={s}
                         className={s === source ? "active" : ""}
@@ -633,18 +563,13 @@ function App() {
                   {list.map((e) => {
                     const idx =
                       e.source === "项目通知" ? 2 : sources.indexOf(e.source);
-                    const receipt = inbox.get(e.id);
-                    const done =
-                      page === "收件箱" ? receipt?.seen : status(e) === 0;
+                    const state = status(e);
+                    const done = state === 0;
                     return (
                       <button
                         className="row entry"
                         key={e.id}
-                        onClick={() => {
-                          setModal(e);
-                          if (writable && page === "收件箱" && !receipt?.seen)
-                            act("read", { id: e.id, person });
-                        }}
+                        onClick={() => setModal(e)}
                       >
                         <span className={"icon s" + idx}>
                           {[<GitBranch />, "禅", <Mail />, <Calendar />][idx]}
@@ -655,46 +580,38 @@ function App() {
                             {e.source}　·　{e.project}　·　{e.author}
                           </small>
                         </div>
-                        <time>
-                          {age(page === "收件箱" ? receipt!.sent : e.created)}
-                        </time>
+                        <time>{age(e.created)}</time>
                         <span className={done ? "badge done" : "badge"}>
                           {done ? <CircleCheck /> : <Clock />}
-                          {page === "收件箱"
-                            ? done
-                              ? "已读"
-                              : "未读"
-                            : ["已分发", "待分发", "未匹配"][status(e)]}
+                          {recordStatuses[state]}
                         </span>
                       </button>
                     );
                   })}
                   {!list.length && <p>暂无符合条件的信息</p>}
                 </section>
-                {page === "动态" && (
-                  <aside>
-                    <Chart counts={counts} />
-                    <section>
-                      <h2>运行中的工作流</h2>
-                      {running.slice(0, 3).map((rule) => (
-                        <RuleRow
-                          writable={writable}
-                          key={rule.id}
-                          rule={rule}
-                          full={false}
-                          act={act}
-                        />
-                      ))}
-                      {!running.length && <p>暂无启用的工作流</p>}
-                      <button
-                        className="more soft"
-                        onClick={() => navigate("工作流")}
-                      >
-                        查看全部工作流 <ChevronRight size={18} />
-                      </button>
-                    </section>
-                  </aside>
-                )}
+                <aside>
+                  <Chart counts={counts} />
+                  <section>
+                    <h2>运行中的工作流</h2>
+                    {running.slice(0, 3).map((rule) => (
+                      <RuleRow
+                        writable={writable}
+                        key={rule.id}
+                        rule={rule}
+                        full={false}
+                        act={act}
+                      />
+                    ))}
+                    {!running.length && <p>暂无启用的工作流</p>}
+                    <button
+                      className="more soft"
+                      onClick={() => navigate("工作流")}
+                    >
+                      查看全部工作流 <ChevronRight size={18} />
+                    </button>
+                  </section>
+                </aside>
               </div>
             )}
           </>
@@ -735,11 +652,10 @@ function App() {
                 .filter((r) => r.entry === modal.id)
                 .map((r) => (
                   <small key={r.person}>
-                    {r.person} · {r.seen ? "已读" : "未读"} ·{" "}
-                    {new Date(r.sent).toLocaleString()}
+                    {r.person} · {beijing(r.sent)} 北京时间
                   </small>
                 ))}
-              {!delivered.has(modal.id) && (
+              {!recorded.has(modal.id) && (
                 <p>
                   {status(modal) === 1 ? "等待工作流执行" : "暂无匹配的工作流"}
                 </p>
@@ -750,7 +666,7 @@ function App() {
                   onClick={() => {
                     setSource(modal.source);
                     setProject(modal.project);
-                    setPage(withChat ? "AI 会话" : "工作流");
+                    setPage("工作流");
                     setModal("create");
                   }}
                 >
@@ -763,7 +679,7 @@ function App() {
         </dialog>
       )}
       {(notice || error) && !modal && <output>{notice || error}</output>}
-    </>
+    </div>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);

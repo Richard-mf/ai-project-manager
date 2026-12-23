@@ -20,7 +20,7 @@ export function accessControl(web: boolean) {
     }
     const accounts = z
       .record(
-        z.string().trim().min(1).max(64),
+        z.string().min(1).max(64),
         z.object({
           token: z.string().regex(/^[A-Za-z0-9._~-]{16,256}$/),
           role: z.enum(["reader", "editor"]),
@@ -29,9 +29,13 @@ export function accessControl(web: boolean) {
       .safeParse(config);
     if (!accounts.success)
       throw new Error("请检查 FLOW_USERS 中的用户名、角色和口令格式");
-    for (const [name, { token, role }] of Object.entries(accounts.data)) {
+    const names = new Set<string>();
+    for (const [key, { token, role }] of Object.entries(accounts.data)) {
+      const name = key.trim();
+      if (!name || names.has(name)) throw new Error("用户名不能为空或重复");
       if (users.has(token)) throw new Error("用户口令不能重复");
-      users.set(token, { name, role, login: true });
+      names.add(name);
+      users.set(token, { name, role, login: true, personalViews: true });
     }
     if (!users.size) throw new Error("FLOW_USERS 至少需要一个用户");
   }
@@ -67,7 +71,8 @@ export function accessControl(web: boolean) {
     }
     if (access) {
       res.locals.access = access;
-      if (access.role === "reader" && !["GET", "HEAD"].includes(req.method))
+      const ownView = req.method === "POST" && req.path === "/api/view";
+      if (access.role === "reader" && !ownView && !["GET", "HEAD"].includes(req.method))
         return void res.status(403).json({ message: "只读账号无操作权限" });
       return next();
     }

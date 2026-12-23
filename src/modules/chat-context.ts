@@ -68,7 +68,7 @@ export function chatContext(
     scope: project || "全部项目",
     projects: plans.length,
     phases: distribution(plans.map((p) => phase(p))),
-    statuses: distribution(plans.map((p) => p.snapshotStatus || phase(p))),
+    statuses: distribution(plans.map((p) => p.phaseOverride ?? p.snapshotStatus ?? phase(p))),
     missingProgress: plans.filter((p) => p.progress === null).length,
     tasks: hasTasks ? tasks.length : null,
     taskStatuses: hasTasks ? distribution(tasks.map((t) => t.status)) : null,
@@ -119,7 +119,8 @@ export function chatContext(
     return {
       name: p.name,
       phase: phase(p),
-      status: p.snapshotStatus || health,
+      status: p.phaseOverride ?? p.snapshotStatus ?? health,
+      ...(detail && p.snapshotStatus ? { snapshotStatus: p.snapshotStatus } : {}),
       progress: p.progress,
       owner: p.owner,
       start: p.start,
