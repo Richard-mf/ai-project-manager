@@ -41,6 +41,7 @@ export type State = {
   access?: Access;
   chat?: boolean;
   views?: SavedView[];
+  sheets?: import("./sheets.ts").Sheet[];
   entries: Entry[];
   rules: Rule[];
   receipts: Receipt[];

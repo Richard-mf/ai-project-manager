@@ -2,6 +2,7 @@ import { occurrences } from "../modules/schedule.ts";
 import { phase } from "./portfolio.ts";
 import { Invalid, setupProjects } from "./projects.ts";
 import { setupViews } from "./views.ts";
+import { setupSheets } from "./sheet-store.ts";
 import { setupKnowledge } from "../modules/knowledge.ts";
 import { setupGateway } from "../modules/gateway.ts";
 import { DatabaseSync } from "node:sqlite";
@@ -241,6 +242,7 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
 
   const knowledge = setupKnowledge(db);
   const views = setupViews(db);
+  const sheets = transaction(() => setupSheets(db));
   const gateway = setupGateway(
     db,
     projectService.plans,
@@ -255,6 +257,7 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
     : null;
   const state = () => ({
     tasks: taskQuery?.all() ?? [],
+    sheets: sheets.list(),
     portfolio: projectService.state(),
     pages: knowledge.list(),
     entries: db.prepare("SELECT * FROM entries ORDER BY id DESC").all(),
@@ -266,6 +269,8 @@ CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY);
   function execute(action: string, data: any) {
     return transaction(() => {
       switch (action) {
+        case "sheet":
+          return sheets.execute(data);
         case "inline":
           if (projectService.editInline(data)) gateway.schedule();
           return "项目已保存";

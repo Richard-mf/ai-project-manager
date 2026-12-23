@@ -1,0 +1,219 @@
+.sheet-grid {
+  min-width: 0;
+  color: #354056;
+  font-size: 13px;
+}
+
+.sheet-grid-tools,
+.sheet-grid-feedback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 9px;
+  padding: 6px 8px;
+  background: #f7f8fa;
+  border-bottom: 1px solid #e4e7ee;
+}
+
+.sheet-grid-tools button,
+.sheet-grid-feedback button {
+  min-height: 29px;
+  padding: 4px 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+  gap: 5px;
+  font-weight: 550;
+}
+
+.sheet-grid-tools button:hover {
+  background: #e8efff;
+  color: #2156ba;
+  filter: none;
+}
+
+.sheet-grid-tools .sheet-grid-add,
+.sheet-grid-tools .sheet-grid-field {
+  color: #235ecc;
+}
+
+.sheet-grid-tools :is(.sheet-grid-search, .sheet-grid-filter) {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  gap: 5px;
+  min-height: 29px;
+  min-width: 0;
+  padding: 2px 7px;
+  background: #fff;
+  border: 1px solid #e2e5ec;
+  border-radius: 5px;
+  color: #63728b;
+}
+
+.sheet-grid-search {
+  width: min(220px, 100%);
+}
+
+.sheet-grid-filter {
+  width: max-content;
+  max-width: min(100%, 220px);
+}
+
+.sheet-grid-search :is(input, svg),
+.sheet-grid-filter svg {
+  padding: 0;
+}
+
+.sheet-grid-search input,
+.sheet-grid-filter select {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  border: 0;
+  background: transparent;
+  color: #354056;
+  font: inherit;
+}
+
+.sheet-grid-search svg,
+.sheet-grid-filter svg {
+  flex: none;
+}
+
+.sheet-grid-filter select {
+  padding: 0 2px;
+  text-overflow: ellipsis;
+}
+
+.sheet-grid-count {
+  color: #657187;
+  font-size: 12px;
+  margin-inline-start: auto;
+}
+
+.sheet-grid-feedback {
+  background: #f5f8fe;
+  color: #294364;
+}
+
+.sheet-grid-feedback span {
+  overflow-wrap: anywhere;
+}
+
+.sheet-grid-feedback button {
+  border: 1px solid #d9e4f6;
+  background: #fff;
+  color: #2a5593;
+}
+
+.sheet-grid-feedback .sheet-grid-save {
+  border-color: #285ec8;
+  background: #285ec8;
+  color: #fff;
+}
+
+.sheet-grid-feedback .sheet-grid-delete-confirm {
+  border-color: #a83d47;
+  background: #a83d47;
+  color: #fff;
+}
+
+.sheet-grid-error,
+.sheet-grid-delete {
+  background: #fff4f4;
+  color: #9b2d3d;
+}
+
+.sheet-grid .sheet-grid-scroll {
+  --sheet-title-width: 184px;
+  border-radius: 0;
+  border-width: 0;
+}
+
+.sheet-grid-heading-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sheet-field-required {
+  color: #a13642;
+}
+
+.sheet-grid .sheet-grid-row-label {
+  white-space: nowrap;
+  color: #6f7e94;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.sheet-grid .sheet-grid-row-action {
+  text-align: center;
+}
+
+.sheet-grid-row-action button {
+  width: 25px;
+  height: 25px;
+  margin: auto;
+  border-radius: 4px;
+  color: #64788e;
+}
+
+.sheet-grid-row-action button:hover {
+  background: #fee8e8;
+  color: #a13642;
+  filter: none;
+}
+
+.sheet-grid-project {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #e8f0ff;
+  color: #255ca4;
+}
+
+.sheet-grid-option {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.sheet-grid-option[data-tone="red"] {
+  background: #fee8e8;
+  color: #a13642;
+}
+
+.wb-grid-number {
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-grid-relation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.sheet-grid-empty {
+  margin: 0;
+  padding: 22px 12px;
+  text-align: center;
+  color: #657187;
+}
+
+@media (max-width: 650px) {
+  .sheet-grid .sheet-grid-scroll {
+    --sheet-title-width: 139px;
+  }
+
+  .sheet-grid-tools {
+    gap: 5px;
+  }
+
+  .sheet-grid-search {
+    flex: 1 1 140px;
+  }
+
+  .sheet-grid-count {
+    margin-inline-start: 0;
+  }
+}

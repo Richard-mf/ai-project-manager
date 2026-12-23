@@ -1,7 +1,8 @@
 import React, { useState, type FormEvent } from "react";
-import { Activity, ArrowLeft, BookOpen, CalendarDays, Sparkles, X } from "lucide-react";
+import { Activity, ArrowLeft, ArrowUpRight, BookOpen, CalendarDays, Link2, Sparkles, X } from "lucide-react";
 import { assess, phase, day, today, participants, type Plan, type Notice } from "../core/portfolio.ts";
 import { beijing, type Entry, type ScheduleTask } from "../core/model.ts";
+import type { Sheet } from "../core/sheets.ts";
 import "./dashboard.css";
 
 export function emptyPlan(confirmed: boolean): Plan {
@@ -191,6 +192,8 @@ type DetailProps = {
   riskSignals: Entry[];
   notices: Notice[];
   tasks: ScheduleTask[];
+  sheets?: Sheet[];
+  openSheet?: (sheetId: string, projectId: string) => void;
   writable: boolean;
   notice: string;
   close: () => void;
@@ -278,9 +281,48 @@ function Evidence({ entry }: { entry: Entry }) {
   );
 }
 
+function LinkedSheetRecords({ sheets, projectId, open }: {
+  sheets: Sheet[];
+  projectId: string;
+  open: (sheetId: string, projectId: string) => void;
+}) {
+  const linked = sheets.flatMap((sheet) => {
+    const projectFields = sheet.fields.filter((field) => field.type === "project");
+    const title = sheet.fields[0];
+    if (!title || !projectFields.length) return [];
+    const status = sheet.fields.find((field) => field.name === "状态" && (field.type === "select" || field.type === "text"));
+    const rows = sheet.rows.filter((row) => projectFields.some((field) => row.values[field.id] === projectId));
+    return rows.length ? [{ sheet, title, status, rows }] : [];
+  });
+  return (
+    <div className="detail-evidence project-linked-records">
+      <h3><Link2 size={17} aria-hidden="true" /> 关联记录</h3>
+      {linked.map(({ sheet, title, status, rows }) => (
+        <div key={sheet.id} className="project-linked-sheet">
+          <div className="project-linked-sheet-heading">
+            <h4>{sheet.name} <small>{rows.length} 条</small></h4>
+            <button type="button" aria-label={`在${sheet.name}中查看`} onClick={() => open(sheet.id, projectId)}>
+              查看表格 <ArrowUpRight size={15} aria-hidden="true" />
+            </button>
+          </div>
+          <ul>
+            {rows.map((row) => (
+              <li key={row.id}>
+                <span>{row.values[title.id] || "未命名记录"}</span>
+                {status && row.values[status.id] && <small>{row.values[status.id]}</small>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {!linked.length && <small>暂无关联的数据表记录</small>}
+    </div>
+  );
+}
+
 export function ProjectDetail({
   plan, creating, plans, entries, riskSignals, notices, tasks, writable,
-  notice, close, reload, save, openWiki, openEntries, openChat,
+  notice, close, reload, save, openWiki, openEntries, openChat, sheets, openSheet,
 }: DetailProps) {
   const [editor, setEditor] = useState<{ kind: "plan" | "reschedule"; draft: Plan } | null>(
     creating ? { kind: "plan", draft: plan } : null,
@@ -415,6 +457,7 @@ export function ProjectDetail({
               </button>
             )}
           </div>
+          {plan.id && sheets && openSheet && <LinkedSheetRecords sheets={sheets} projectId={plan.id} open={openSheet} />}
           {riskSignals.length > 0 && (
             <div className="detail-evidence">
               <h3>近七天风险依据</h3>

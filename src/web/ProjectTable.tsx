@@ -1,5 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronRight, Columns3, Filter, ListOrdered, Pencil, Save, Trash2 } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  AlignLeft, ArrowDown, ArrowUp, ArrowUpRight, CalendarDays, CircleDot, Columns3,
+  Filter, Gauge, Inbox, Layers3, ListOrdered, PaintBucket, Plus, Rows3, Save,
+  Search, Signal, Trash2, Type, UserRound,
+} from "lucide-react";
 import type { SavedView, State } from "../core/model.ts";
 import { phase, today, type Plan } from "../core/portfolio.ts";
 import {
@@ -16,6 +20,7 @@ import {
   type ViewConfig,
 } from "../core/workbench.ts";
 import "./table.css";
+import "./grid.css";
 
 type ViewSelection = { scope: string; value: string };
 type ViewProps = {
@@ -149,16 +154,39 @@ export function useProjectView({ data, post, reload }: ViewProps) {
 }
 
 type ProjectView = ReturnType<typeof useProjectView>;
+export const gridRowHeights = ["compact", "standard", "tall"] as const;
+export type GridRowHeight = (typeof gridRowHeights)[number];
+const rowHeightLabels: Record<GridRowHeight, string> = {
+  compact: "紧凑",
+  standard: "标准",
+  tall: "宽松",
+};
 type MenuProps = {
   label: string;
   icon: ReactNode;
   count?: number;
+  active?: boolean;
+  end?: boolean;
   children: ReactNode;
 };
 
-function ViewMenu({ label, icon, count, children }: MenuProps) {
+function ViewMenu({ label, icon, count, active, end, children }: MenuProps) {
   return (
-    <details className="wb-tool" name="workbench-view-tools">
+    <details
+      className={end ? "wb-tool wb-tool-end" : "wb-tool"}
+      data-active={active || undefined}
+      name="workbench-view-tools"
+      onToggle={(event) => {
+        const tool = event.currentTarget;
+        if (!tool.open) return;
+        tool.style.removeProperty("--wb-menu-shift");
+        const box = tool.querySelector(".wb-menu")?.getBoundingClientRect();
+        if (!box) return;
+        const right = document.documentElement.clientWidth - 8;
+        const shift = box.left < 8 ? 8 - box.left : Math.min(0, right - box.right);
+        if (shift) tool.style.setProperty("--wb-menu-shift", shift + "px");
+      }}
+    >
       <summary>{icon}{label}{count ? <span className="wb-count">{count}</span> : null}</summary>
       <div className="wb-menu">{children}</div>
     </details>
@@ -253,7 +281,7 @@ function ViewColumns({ view }: { view: ProjectView }) {
     update({ ...config, columns });
   }
   return (
-    <ViewMenu label="列布局" icon={<Columns3 size={15} />}>
+    <ViewMenu label="表格设置" icon={<Columns3 size={15} />}>
       {config.columns.map((column, index) => (
         <div className="wb-config-row wb-column-setting" key={column.field}>
           <label>
@@ -273,7 +301,7 @@ function ViewColumns({ view }: { view: ProjectView }) {
 function SaveView({ view }: { view: ProjectView }) {
   const [name, setName] = useState(view.selectedView?.name ?? "");
   return (
-    <ViewMenu label="保存视图" icon={<Save size={15} />}>
+    <ViewMenu label="保存视图" icon={<Save size={15} />} end>
       <p>{view.serverViews ? "个人视图 · 当前账号" : "个人视图 · 仅本浏览器"}</p>
       <form className="wb-config-row" onSubmit={(event) => { event.preventDefault(); void view.save(name); }}>
         <input aria-label="视图名称" placeholder="视图名称" value={name} onChange={(event) => setName(event.target.value)}
@@ -289,7 +317,46 @@ function SaveView({ view }: { view: ProjectView }) {
   );
 }
 
-export function ProjectViewControls({ view }: { view: ProjectView }) {
+export function ProjectViewPicker({ view }: { view: ProjectView }) {
+  const { config, update } = view;
+  return (
+    <div className="wb-view-picker-group">
+      <select className="wb-view-picker" aria-label="项目视图" value={view.selected} onChange={(event) => view.select(event.target.value)}>
+        <optgroup label="内置视图">
+          <option value={allProjects}>全部项目</option>
+          <option value={attention}>本周需要关注</option>
+        </optgroup>
+        {(view.saved.length > 0 || view.invalid) && (
+          <optgroup label={view.serverViews ? "个人视图" : "个人视图 · 仅本浏览器"}>
+            {view.saved.map((item) => <option key={item.name} value={personal(item.name)}>{item.name}</option>)}
+            {view.invalid && !view.selectedView && <option value={view.selected}>{view.name}（不可用）</option>}
+          </optgroup>
+        )}
+      </select>
+      {!view.invalid && (
+        <label className="wb-project-search search">
+          <Search size={15} aria-hidden="true" />
+          <input aria-label="搜索项目" placeholder="搜索项目、成员或备注" maxLength={120}
+            value={config.filter.search}
+            onChange={(event) => update({ ...config, filter: { ...config.filter, search: event.target.value } })} />
+        </label>
+      )}
+    </div>
+  );
+}
+
+export function ProjectViewControls({
+  view, table, rowHeight, labelColors, setRowHeight, setLabelColors, addProject, collect,
+}: {
+  view: ProjectView;
+  table: boolean;
+  rowHeight: GridRowHeight;
+  labelColors: boolean;
+  setRowHeight: (value: GridRowHeight) => void;
+  setLabelColors: (value: boolean) => void;
+  addProject?: () => void;
+  collect?: () => void;
+}) {
   const { config, update } = view;
   const toolbar = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -315,33 +382,57 @@ export function ProjectViewControls({ view }: { view: ProjectView }) {
   }, []);
   return (
     <div className="wb-view-controls" ref={toolbar}>
-      <div className="wb-controls-row">
-        <select className="wb-view-picker" aria-label="项目视图" value={view.selected} onChange={(event) => view.select(event.target.value)}>
-          <optgroup label="内置视图">
-            <option value={allProjects}>全部项目</option>
-            <option value={attention}>本周需要关注</option>
-          </optgroup>
-          {(view.saved.length > 0 || view.invalid) && (
-            <optgroup label={view.serverViews ? "个人视图" : "个人视图 · 仅本浏览器"}>
-              {view.saved.map((item) => <option key={item.name} value={personal(item.name)}>{item.name}</option>)}
-              {view.invalid && !view.selectedView && <option value={view.selected}>{view.name}（不可用）</option>}
-            </optgroup>
-          )}
-        </select>
+      <div className="wb-controls-row" role="group" aria-label="项目视图工具">
+        {addProject && (
+          <button className="wb-add" type="button" onClick={addProject}>
+            <Plus size={17} /> {table ? "添加一行" : "新建项目"}
+          </button>
+        )}
+        {collect && <button className="wb-toolbar-button" type="button" onClick={collect}><Inbox size={15} /> 收集事项</button>}
+        {(addProject || collect) && !view.invalid && <span className="wb-tool-divider" aria-hidden="true" />}
         {!view.invalid && (
           <>
-            <input className="wb-project-search" aria-label="搜索项目" placeholder="搜索项目、成员或备注"
-              maxLength={120} value={config.filter.search}
-              onChange={(event) => update({ ...config, filter: { ...config.filter, search: event.target.value } })} />
+            {table && <ViewColumns view={view} />}
             <ViewFilters view={view} />
+            <ViewMenu label="分组" icon={<Layers3 size={15} />} active={config.groupBy === "owner"}>
+              <label className="wb-select-field">
+                分组字段
+                <select aria-label="项目分组" value={config.groupBy ?? ""} onChange={(event) => update({ ...config, groupBy: event.target.value === "owner" ? "owner" : null })}>
+                  <option value="">不分组</option>
+                  <option value="owner">按负责人分组</option>
+                </select>
+              </label>
+            </ViewMenu>
             <ViewSorting view={view} />
-            <select aria-label="项目分组" value={config.groupBy ?? ""} onChange={(event) => update({ ...config, groupBy: event.target.value === "owner" ? "owner" : null })}>
-              <option value="">不分组</option>
-              <option value="owner">按负责人分组</option>
-            </select>
-            <ViewColumns view={view} />
+            {table && (
+              <>
+                <span className="wb-tool-divider" aria-hidden="true" />
+                <ViewMenu label="行高" icon={<Rows3 size={15} />} active={rowHeight !== "standard"} end>
+                  <fieldset className="wb-choices wb-appearance-options">
+                    <legend>表格行高</legend>
+                    {gridRowHeights.map((value) => (
+                      <label key={value}>
+                        <input type="radio" name="wb-row-height" checked={rowHeight === value} onChange={() => setRowHeight(value)} />
+                        {rowHeightLabels[value]}
+                      </label>
+                    ))}
+                  </fieldset>
+                </ViewMenu>
+                <ViewMenu label="填色" icon={<PaintBucket size={15} />} active={labelColors} end>
+                  <label className="wb-label-toggle">
+                    <input type="checkbox" checked={labelColors} onChange={(event) => setLabelColors(event.target.checked)} />
+                    彩色状态标签
+                  </label>
+                </ViewMenu>
+              </>
+            )}
             <SaveView key={view.selected} view={view} />
-            {view.dirty && <button className="wb-reset" type="button" onClick={() => view.select(view.selected)}>还原视图</button>}
+            {view.dirty && (
+              <button className="wb-toolbar-button wb-reset" type="button"
+                title="恢复视图上一次保存的配置" onClick={() => view.select(view.selected)}>
+                还原视图
+              </button>
+            )}
           </>
         )}
       </div>
@@ -350,10 +441,9 @@ export function ProjectViewControls({ view }: { view: ProjectView }) {
           该视图已删除或其配置无法识别。请选择可用视图，再重新设置并保存。
           {view.selectedView && <button type="button" disabled={view.pending} onClick={() => void view.remove()}>删除失效视图</button>}
         </div>
-      ) : (view.dirty || view.message) && (
+      ) : view.message && (
         <div className="wb-view-status" aria-live="polite">
-          {view.dirty && <span>有未保存的视图修改</span>}
-          {view.message && <span>{view.message}</span>}
+          {view.message}
         </div>
       )}
     </div>
@@ -365,6 +455,7 @@ type EditValues = Record<EditField, string>;
 type EditDraft = {
   original: Plan;
   values: EditValues;
+  field: EditField;
 };
 
 const editLabel = (field: EditField) => field === "name" ? "项目名称" : columnLabels[field];
@@ -425,10 +516,69 @@ function progressValue(value: string) {
   return value === "" ? null : Number(value);
 }
 
-function displayCell(plan: Plan, field: ViewConfig["columns"][number]["field"], date: string) {
-  if (field === "phase") return phase(plan, date);
-  if (field === "progress") return plan.progress == null ? "—" : `${plan.progress}%`;
-  return plan[field] || "—";
+const fieldIcons = { name: Type, owner: UserRound, phase: CircleDot, priority: Signal, start: CalendarDays, end: CalendarDays, progress: Gauge, note: AlignLeft };
+const phaseTones: Record<string, string> = { 进行中: "yellow", 已规划: "blue", 待规划: "gray", 已完成: "green" };
+const projectColors = ["#1765c1", "#7545b3", "#087d68", "#176b91", "#a13f73", "#98552b"];
+const rowKey = (plan: Plan) => plan.id ? "id:" + plan.id : "name:" + plan.name;
+
+function projectColor(plan: Plan) {
+  let hash = 0;
+  const key = plan.id ?? plan.name;
+  for (let i = 0; i < key.length; i++) hash = Math.imul(hash, 31) + key.charCodeAt(i);
+  return projectColors[(hash >>> 0) % projectColors.length];
+}
+
+type ProjectSignals = Partial<Record<(typeof workbenchSignals)[number], boolean>>;
+
+function GridValue({ plan, field, date, draft, signals }: {
+  plan: Plan;
+  field: EditField;
+  date: string;
+  draft?: EditDraft;
+  signals?: ProjectSignals;
+}) {
+  if (field === "phase") {
+    const selected = draft?.values.phase;
+    const autoChanged = !!draft && (
+      draft.values.phase !== (plan.phaseOverride ?? "自动") ||
+      draft.values.progress !== String(plan.progress ?? "") ||
+      draft.values.start !== plan.start
+    );
+    const value = selected && selected !== "自动" ? selected : autoChanged ? "自动判断" : phase(plan, date);
+    return (
+      <span className="wb-grid-badges">
+        <span className="wb-stage" data-tone={phaseTones[value] ?? "gray"}>{value}</span>
+        {signals?.risk && <span className="wb-grid-signal" data-signal="risk">{shortSignalLabels.risk}</span>}
+      </span>
+    );
+  }
+  const value = draft ? draft.values[field] : field === "progress" ? String(plan.progress ?? "") : plan[field] ?? "";
+  if (value === "") return <span className="wb-grid-empty-cell">—</span>;
+  if (field === "name")
+    return <span className="wb-project-chip" style={{ "--wb-project-color": projectColor(plan) } as CSSProperties}><span className="wb-grid-text">{value}</span></span>;
+  if (field === "owner")
+    return <span className="wb-owner-chip"><span className="wb-owner-icon"><UserRound size={11} aria-hidden="true" /></span><span className="wb-grid-text">{value}</span></span>;
+  if (field === "priority")
+    return <span className="wb-priority-chip" data-priority={value}>{value}</span>;
+  if (field === "start" || field === "end")
+    return (
+      <span className="wb-grid-badges">
+        <time className="wb-grid-date" dateTime={value}>{value}</time>
+        {field === "end" && (signals?.overdue || signals?.dueSoon) && (
+          <span className="wb-grid-signal" data-signal={signals.overdue ? "overdue" : "dueSoon"}>{signals.overdue ? shortSignalLabels.overdue : "即将到期"}</span>
+        )}
+      </span>
+    );
+  if (field === "progress") {
+    const width = Math.min(100, Math.max(0, Number(value) || 0));
+    return (
+      <span className="wb-grid-progress">
+        <span className="wb-grid-progress-track" aria-hidden="true"><span style={{ width: width + "%" }} /></span>
+        <span>{value}%</span>
+      </span>
+    );
+  }
+  return <span className="wb-grid-note wb-grid-text">{value}</span>;
 }
 
 function CellEditor({ plan, field, value, disabled, change }: {
@@ -483,12 +633,22 @@ export function ProjectTable({ view, openProject, onSaved }: {
   const [error, setError] = useState<{ message: string; reload?: boolean }>();
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [selectedRows, setSelectedRows] = useState<Set<string>>(() => new Set());
   const editor = useRef<HTMLDivElement>(null);
   const focusTarget = useRef<{ id: string; field: EditField }>(null);
-  const initialField = useRef<EditField>(null);
+  const selectAll = useRef<HTMLInputElement>(null);
   const columns = view.config.columns.filter((column) => column.visible);
-  const hasRowActions = view.writable && view.rows.some((plan) => plan.id);
-  const colSpan = columns.length + Number(hasRowActions);
+  const colSpan = columns.length + 1;
+  const visibleKeys = view.rows.map(rowKey);
+  const rowNumbers = new Map(visibleKeys.map((key, index) => [key, index + 1]));
+  const selectedCount = visibleKeys.filter((key) => selectedRows.has(key)).length;
+  const allSelected = visibleKeys.length > 0 && visibleKeys.length === selectedCount;
+  const flexibleColumn = columns.slice(1).find(({ field }) => field === "note") ?? columns.at(-1);
+  const columnWidths = columns.map(({ field }, index) => {
+    const width = `var(--wb-col-${field})`;
+    if (edit?.field === field && (field === "start" || field === "end")) return `max(${width}, 124px)`;
+    return index === 0 && columns.length > 1 ? `min(${width}, var(--wb-frozen-max))` : width;
+  });
   const currentPlan = edit && view.plans.find((plan) => plan.id === edit.original.id);
   const inView = !!edit && view.rows.some((plan) => plan.id === edit.original.id);
   const stale = !!edit && currentPlan?.revision !== edit.original.revision;
@@ -504,6 +664,10 @@ export function ProjectTable({ view, openProject, onSaved }: {
     ...(progressChanged ? [progress === null ? "清空确认进度" : `将进度改为 ${progress}%`] : []),
   ];
   const confirmationLabel = completes ? "确认结项" : phaseChanged ? (progressChanged ? "确认阶段与进度" : "确认阶段") : "确认进度";
+
+  useLayoutEffect(() => {
+    if (selectAll.current) selectAll.current.indeterminate = selectedCount > 0 && !allSelected;
+  }, [selectedCount, allSelected]);
 
   useLayoutEffect(() => {
     const target = focusTarget.current;
@@ -528,15 +692,16 @@ export function ProjectTable({ view, openProject, onSaved }: {
       return;
     }
     focusTarget.current = { id: plan.id, field };
-    initialField.current = field;
-    setEdit({ original: plan, values: initialValues(plan) });
+    setEdit(edit && edit.original.id === plan.id
+      ? { ...edit, field }
+      : { original: plan, values: initialValues(plan), field });
     setError(undefined);
     setConfirming(false);
   }
 
   function finish(restoreFocus = true) {
-    if (restoreFocus && edit?.original.id && initialField.current)
-      focusTarget.current = { id: edit.original.id, field: initialField.current };
+    if (restoreFocus && edit?.original.id)
+      focusTarget.current = { id: edit.original.id, field: edit.field };
     setEdit(undefined);
     setError(undefined);
     setConfirming(false);
@@ -587,8 +752,19 @@ export function ProjectTable({ view, openProject, onSaved }: {
     }
   }
 
+  function toggleRows(keys: string[], checked: boolean) {
+    setSelectedRows((current) => {
+      const next = new Set(current);
+      for (const key of keys) {
+        if (checked) next.add(key);
+        else next.delete(key);
+      }
+      return next;
+    });
+  }
+
   return (
-    <div ref={editor} onKeyDown={(event) => {
+    <div ref={editor} className="wb-grid" data-replace-toolbar={!!edit && !view.invalid || undefined} onKeyDown={(event) => {
       if (event.key !== "Escape" || !edit || saving) return;
       event.preventDefault();
       event.stopPropagation();
@@ -608,14 +784,14 @@ export function ProjectTable({ view, openProject, onSaved }: {
                 {completes ? "将进度设为 100% 并确认结项？" : `确认${confirmationParts.join("，并")}？`}
                 同行的其他修改将一并保存。
               </span>
-              <button type="button" disabled={saving} onClick={() => void save(true)}>
+              <button type="button" className="wb-grid-save" disabled={saving} onClick={() => void save(true)}>
                 {confirmationLabel}
               </button>
               <button type="button" disabled={saving} onClick={() => setConfirming(false)}>继续编辑</button>
             </div>
           ) : (
             <div>
-              <button type="button" disabled={saving || stale || !dirty || !view.writable} onClick={() => void save()}>保存</button>
+              <button type="button" className="wb-grid-save" disabled={saving || stale || !dirty || !view.writable} onClick={() => void save()}>保存</button>
               <button type="button" disabled={saving} onClick={() => finish()}>取消</button>
             </div>
           )}
@@ -633,69 +809,86 @@ export function ProjectTable({ view, openProject, onSaved }: {
         <p className="wb-table-empty">当前视图没有匹配的项目。</p>
       ) : (
         <div className="wb-table-scroll" tabIndex={0} role="region" aria-label="项目表格">
-          <table className="wb-table">
+          <table className="wb-table" style={{ minWidth: `calc(var(--wb-number-width) + ${columnWidths.join(" + ")})` }}>
+            <colgroup>
+              <col className="wb-number-col" />
+              {columns.map((column, index) => (
+                <col key={column.field} style={column === flexibleColumn ? undefined : { width: columnWidths[index] }} />
+              ))}
+            </colgroup>
             <thead>
               <tr>
-                {columns.map(({ field }) => <th key={field} scope="col">{columnLabels[field]}</th>)}
-                {hasRowActions && <th scope="col">操作</th>}
+                <th className="wb-row-number" scope="col">
+                  <input type="checkbox" aria-label="全选当前表格" ref={selectAll} checked={allSelected}
+                    onChange={(event) => toggleRows(visibleKeys, event.target.checked)} />
+                </th>
+                {columns.map(({ field }, index) => {
+                  const Icon = fieldIcons[field];
+                  return (
+                    <th className={`wb-column-heading wb-cell-${field}`} data-frozen={index === 0 || undefined} key={field} scope="col">
+                      <span><Icon size={13} aria-hidden="true" />{columnLabels[field]}</span>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             {[...view.groups].map(([group, plans]) => (
               <tbody key={group}>
-                {view.config.groupBy && <tr className="wb-group"><th scope="rowgroup" colSpan={colSpan}>{ownerLabel(group)} <span>{plans.length}</span></th></tr>}
+                {view.config.groupBy && (
+                  <tr className="wb-group">
+                    <th scope="rowgroup" colSpan={colSpan}><span className="wb-group-title">{ownerLabel(group)} <small>{plans.length}</small></span></th>
+                  </tr>
+                )}
                 {plans.map((plan) => {
-                  const draft = edit?.original.id === plan.id ? edit : undefined;
+                  const key = rowKey(plan);
+                  const draft = edit && edit.original.id === plan.id ? edit : undefined;
+                  const checked = selectedRows.has(key);
                   const projectSignals = view.signalsByProject.get(plan.name);
-                  const signals = workbenchSignals.filter((signal) => projectSignals?.[signal]);
                   const rowWritable = view.writable && !!plan.id;
                   return (
-                    <tr key={plan.id ?? plan.name} data-project-id={plan.id} className={draft ? "wb-editing-row" : undefined}>
-                      {columns.map(({ field }) => {
-                        const value = displayCell(plan, field, view.date);
-                        const content = rowWritable ? (draft ? (
+                    <tr key={key} data-project-id={plan.id} data-checked={checked || undefined} data-editing={!!draft || undefined}>
+                      <td className="wb-row-number">
+                        <label className="wb-row-toggle">
+                          <input type="checkbox" aria-label={`选择项目 ${plan.name}`} checked={checked}
+                            onChange={(event) => toggleRows([key], event.target.checked)} />
+                          <span aria-hidden="true">{rowNumbers.get(key)}</span>
+                        </label>
+                      </td>
+                      {columns.map(({ field }, index) => {
+                        const currentCell = rowWritable && draft?.field === field;
+                        const value = <GridValue plan={plan} field={field} date={view.date} draft={draft} signals={projectSignals} />;
+                        const fullText = field === "name" || field === "owner" || field === "note"
+                          ? (draft ? draft.values[field] : plan[field]) || undefined : undefined;
+                        const content = currentCell ? (
                           <CellEditor plan={plan} field={field} value={draft.values[field]} disabled={saving}
                             change={(value) => {
                               setEdit({ ...draft, values: updateEdit(draft.values, field, value) });
                               setError(undefined);
                               setConfirming(false);
                             }} />
-                        ) : (
+                        ) : rowWritable ? (
                           <button type="button" className="wb-edit-cell" data-edit-field={field}
                             aria-label={`编辑${plan.name}${editLabel(field)}`}
                             disabled={saving} onClick={() => begin(plan, field)}>
-                            <span>{value}</span><Pencil size={12} aria-hidden="true" />
+                            {value}
                           </button>
-                        )) : <span>{value}</span>;
+                        ) : value;
                         return (
-                          <td key={field} className={`wb-cell-${field}`}>
-                            {content}
-                            {field === "name" && (
-                              <div className="wb-project-meta">
+                          <td key={field} className={`wb-cell-${field}`} data-frozen={index === 0 || undefined}
+                            title={currentCell ? undefined : fullText}
+                            data-active={currentCell || undefined} data-dirty={!!draft && changed.includes(field) || undefined}>
+                            {field === "name" ? (
+                              <div className="wb-project-cell">
+                                {content}
                                 <button type="button" className="wb-project-link"
-                                  aria-label={`查看项目详情 ${plan.name}`} onClick={() => openProject(plan)}>
-                                  详情 <ChevronRight size={12} aria-hidden="true" />
+                                  title="查看详情" aria-label={`查看项目详情 ${plan.name}`} onClick={() => openProject(plan)}>
+                                  <ArrowUpRight size={14} aria-hidden="true" />
                                 </button>
-                                {signals.length > 0 && (
-                                  <div className="wb-project-signals">
-                                    {signals.map((signal) => (
-                                      <span key={signal} data-signal={signal}>{shortSignalLabels[signal]}</span>
-                                    ))}
-                                  </div>
-                                )}
                               </div>
-                            )}
+                            ) : content}
                           </td>
                         );
                       })}
-                      {hasRowActions && (
-                        <td className="wb-row-action">
-                          {draft ? <span>编辑中</span> : rowWritable && (
-                            <button type="button" disabled={saving} aria-label={`编辑${plan.name}`} onClick={() => begin(plan, "name")}>
-                              <Pencil size={14} /> 编辑
-                            </button>
-                          )}
-                        </td>
-                      )}
                     </tr>
                   );
                 })}
